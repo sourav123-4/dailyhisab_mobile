@@ -10,6 +10,8 @@ import { MuscleGainPlanModal } from '../components/MuscleGainPlanModal';
 import { WorkoutSetupModal } from '../components/WorkoutSetupModal';
 import { describeSetup } from '../utils/workoutPlanner';
 import { BodyStatsCard } from '../components/BodyStatsCard';
+import { NutritionInsightCard } from '../components/NutritionInsightCard';
+import { TrainingInsightCard } from '../components/TrainingInsightCard';
 import { AppIcon, IconName } from '../components/AppIcon';
 import { Skeleton, SkeletonGroup } from '../components/Skeleton';
 import { ExerciseDetailModal } from './ExerciseDetailModal';
@@ -28,9 +30,6 @@ function currentWeekDates() {
   });
 }
 
-// Softer than pure blue/amber/pink so the bars are easy to read on both themes.
-export const MACRO_COLORS = { protein: '#2DB3A6', carbs: '#D9B45A', fats: '#D98AB0' };
-
 const formatVolume = (kg: number) => (kg >= 1000 ? `${(kg / 1000).toFixed(1)}t` : `${Math.round(kg)} kg`);
 
 export const TodayWorkoutScreen = ({ navigation }: any) => {
@@ -45,10 +44,6 @@ export const TodayWorkoutScreen = ({ navigation }: any) => {
     sendAICoachQuery,
     logWeight,
     logWater,
-    totalConsumedCalories,
-    totalConsumedProtein,
-    totalConsumedCarbs,
-    totalConsumedFats,
     isLoading,
     planSetupRequested,
     setPlanSetupRequested,
@@ -90,9 +85,12 @@ export const TodayWorkoutScreen = ({ navigation }: any) => {
       sessions: inWeek.length,
       minutes: inWeek.reduce((sum, w) => sum + (w.durationMinutes || 0), 0),
       volume: inWeek.reduce((sum, w) => sum + (w.totalVolumeKg || 0), 0),
-      planned: weeklySplit.filter(d => !d.isRestDay && d.exerciseIds.length > 0).length,
+      // Days before the plan was created don't count towards this week's target.
+      planned: weeklySplit.filter(
+        d => !d.isRestDay && d.exerciseIds.length > 0 && (!profile.planStartDate || weekDates[d.dayIndex] >= profile.planStartDate)
+      ).length,
     };
-  }, [completed, weekDates, weeklySplit]);
+  }, [completed, weekDates, weeklySplit, profile.planStartDate]);
   const recentWorkouts = useMemo(() => [...completed].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3), [completed]);
   const trainedToday = weekStats.trainedDates.has(todayISO);
 
@@ -106,11 +104,6 @@ export const TodayWorkoutScreen = ({ navigation }: any) => {
 
   const pct = (value: number, target: number) => (target > 0 ? Math.min(1, value / target) : 0);
 
-  const macroRows: { label: string; value: number; target: number; unit: string; color: string }[] = [
-    { label: 'Protein', value: totalConsumedProtein, target: profile.targetProteinGrams, unit: 'g', color: MACRO_COLORS.protein },
-    { label: 'Carbs', value: totalConsumedCarbs, target: profile.targetCarbsGrams, unit: 'g', color: MACRO_COLORS.carbs },
-    { label: 'Fats', value: totalConsumedFats, target: profile.targetFatsGrams, unit: 'g', color: MACRO_COLORS.fats },
-  ];
 
   const quickActions: { label: string; icon: IconName; tint: string; onPress: () => void }[] = [
     { label: 'Scan food', icon: 'scan', tint: theme.primary, onPress: () => setFoodScannerVisible(true) },
@@ -276,6 +269,9 @@ export const TodayWorkoutScreen = ({ navigation }: any) => {
           ))}
         </View>
 
+        {/* Training: this week vs the plan */}
+        {hasPlan ? <TrainingInsightCard weeklySplit={weeklySplit} workoutHistory={workoutHistory} planStartDate={profile.planStartDate} /> : null}
+
         <BodyStatsCard />
 
         {/* Muscle gain plan: only when gaining is the goal */}
@@ -292,39 +288,8 @@ export const TodayWorkoutScreen = ({ navigation }: any) => {
         </TouchableOpacity>
         ) : null}
 
-        {/* Nutrition */}
-        <View style={card}>
-          <View style={styles.cardHeader}>
-            <Text style={[styles.cardTitle, { color: theme.text }]}>Nutrition today</Text>
-            <TouchableOpacity onPress={() => setFoodScannerVisible(true)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Text style={[styles.cardLink, { color: theme.primary }]}>Log food ›</Text>
-            </TouchableOpacity>
-          </View>
-          <View style={styles.calorieRow}>
-            <Text style={[styles.calorieValue, { color: theme.text }]}>{Math.round(totalConsumedCalories)}</Text>
-            <Text style={[styles.calorieTarget, { color: theme.subtle }]}> / {profile.targetCalories} kcal</Text>
-            <Text style={[styles.calorieLeft, { color: theme.muted }]}>
-              {Math.max(0, profile.targetCalories - Math.round(totalConsumedCalories))} left
-            </Text>
-          </View>
-          <View style={[styles.track, { backgroundColor: theme.surfaceAlt }]}>
-            <View style={[styles.fill, { width: `${pct(totalConsumedCalories, profile.targetCalories) * 100}%`, backgroundColor: theme.primary }]} />
-          </View>
-          <View style={styles.macroRow}>
-            {macroRows.map(m => (
-              <View key={m.label} style={styles.macroCol}>
-                <Text style={[styles.macroLabel, { color: theme.subtle }]}>{m.label}</Text>
-                <Text style={[styles.macroValue, { color: theme.text }]}>
-                  {Math.round(m.value)}
-                  <Text style={{ color: theme.subtle, fontWeight: '600' }}>/{m.target}{m.unit}</Text>
-                </Text>
-                <View style={[styles.trackThin, { backgroundColor: theme.surfaceAlt }]}>
-                  <View style={[styles.fill, { width: `${pct(m.value, m.target) * 100}%`, backgroundColor: m.color }]} />
-                </View>
-              </View>
-            ))}
-          </View>
-        </View>
+        {/* Nutrition: today vs target, what to eat next, last 7 days */}
+        <NutritionInsightCard onLogFood={() => setFoodScannerVisible(true)} />
 
         {/* Water */}
         <View style={[card, styles.waterCard]}>

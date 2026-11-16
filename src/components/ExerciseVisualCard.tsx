@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import {
   StyleSheet,
   Text,
@@ -7,7 +7,7 @@ import {
 } from 'react-native';
 import { Exercise } from '../types/fitness';
 import { MUSCLE_GROUPS_META } from '../data/exercisesData';
-import { MuscleBodyThumb, muscleTargetsFor } from './MuscleBodyMap';
+import { ExerciseThumb } from './ExerciseThumb';
 import { useAppTheme } from '../theme/appTheme';
 import { EXERCISE_VIDEO_LOOKUP } from '../data/exerciseVideoLookup';
 
@@ -32,8 +32,6 @@ export const ExerciseVisualCard: React.FC<ExerciseVisualCardProps> = ({
   const muscleMeta =
     MUSCLE_GROUPS_META.find((m) => m.id === exercise.muscleGroup) || MUSCLE_GROUPS_META[0];
 
-  const targets = useMemo(() => muscleTargetsFor(exercise), [exercise]);
-
   return (
     <TouchableOpacity
       activeOpacity={0.8}
@@ -48,8 +46,8 @@ export const ExerciseVisualCard: React.FC<ExerciseVisualCardProps> = ({
     >
       <View style={styles.contentRow}>
         {/* Photorealistic 3D Exercise Thumbnail */}
-        <View style={[styles.thumbBox, { backgroundColor: theme.surfaceAlt, borderColor: theme.borderSoft }]}>
-          <MuscleBodyThumb primary={targets.primary} secondary={targets.secondary} scale={0.18} />
+        <View style={styles.thumbWrap}>
+          <ExerciseThumb exercise={exercise} width={76} height={84} />
 
           {EXERCISE_VIDEO_LOOKUP[exercise.id] ? (
             <View style={styles.playOverlayBadge}>
@@ -74,13 +72,15 @@ export const ExerciseVisualCard: React.FC<ExerciseVisualCardProps> = ({
             </View>
           </View>
 
-          <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>
+          <Text style={[styles.title, { color: theme.text }]} numberOfLines={2}>
             {exercise.name}
           </Text>
 
           <Text style={[styles.musclesText, { color: theme.subtle }]} numberOfLines={1}>
             {exercise.primaryMuscles.join(', ')}
           </Text>
+
+          <Text style={[styles.howTo, { color: theme.primary }]}>How to do it ›</Text>
 
           <View style={styles.statsRow}>
             <Text style={[styles.statValue, { color: theme.accent }]}>
@@ -134,6 +134,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+  },
+  thumbWrap: {
+    position: 'relative',
+  },
+  howTo: {
+    fontSize: 12,
+    fontWeight: '800',
+    marginTop: 2,
   },
   thumbBox: {
     width: 68,

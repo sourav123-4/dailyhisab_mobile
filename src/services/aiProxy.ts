@@ -122,20 +122,44 @@ export async function groqTranscribeViaProxy(fileUri: string, model: string, pro
  * Current ExerciseDB demo video URL for one exercise, or null when there is none on the plan, the
  * user is offline or signed out. Never cached: the plan forbids storing it and URLs rotate weekly.
  */
+export type ExerciseMedia = { videoUrl: string | null; imageUrl: string | null };
+
+// Media links are kept in memory for this app session only (never saved), so a list of exercise
+// cards and the detail screen don't ask the proxy for the same exercise again and again.
+const mediaCache = new Map<string, { at: number; media: Promise<ExerciseMedia> }>();
+const MEDIA_TTL_MS = 30 * 60 * 1000;
+
+const httpsOrNull = (value: unknown) => (typeof value === 'string' && value.startsWith('https://') ? value : null);
+
+/** Demo video and still image for an exercise from ExerciseDB (signed-in users only). */
+export function fetchExerciseMedia(lookup: { edbId?: string; name: string; equipment: string }): Promise<ExerciseMedia> {
+  const empty: ExerciseMedia = { videoUrl: null, imageUrl: null };
+  if (!isAiProxyAvailable()) return Promise.resolve(empty);
+  const key = lookup.edbId || `${lookup.name}|${lookup.equipment}`;
+  const cached = mediaCache.get(key);
+  if (cached && Date.now() - cached.at < MEDIA_TTL_MS) return cached.media;
+
+  const media = (async (): Promise<ExerciseMedia> => {
+    try {
+      const idToken = await auth.currentUser.getIdToken();
+      const query = lookup.edbId
+        ? new URLSearchParams({ id: lookup.edbId })
+        : new URLSearchParams({ name: lookup.name, equipment: lookup.equipment });
+      const res = await fetch(`${PROXY_URL}/exercise-video?${query.toString()}`, {
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      const data = await res.json();
+      return { videoUrl: httpsOrNull(data?.videoUrl), imageUrl: httpsOrNull(data?.imageUrl) };
+    } catch {
+      mediaCache.delete(key); // let the next view try again
+      return empty;
+    }
+  })();
+  mediaCache.set(key, { at: Date.now(), media });
+  return media;
+}
+
 export async function fetchExerciseVideoUrl(lookup: { edbId?: string; name: string; equipment: string }): Promise<string | null> {
-  if (!isAiProxyAvailable()) return null;
-  try {
-    const idToken = await auth.currentUser.getIdToken();
-    const query = lookup.edbId
-      ? new URLSearchParams({ id: lookup.edbId })
-      : new URLSearchParams({ name: lookup.name, equipment: lookup.equipment });
-    const res = await fetch(`${PROXY_URL}/exercise-video?${query.toString()}`, {
-      headers: { Authorization: `Bearer ${idToken}` },
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    return typeof data?.videoUrl === 'string' && data.videoUrl.startsWith('https://') ? data.videoUrl : null;
-  } catch {
-    return null;
-  }
+  return (await fetchExerciseMedia(lookup)).videoUrl;
 }

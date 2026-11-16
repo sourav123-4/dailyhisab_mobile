@@ -150,6 +150,8 @@ export interface UserProfile {
   onboarded?: boolean;
   /** Workout setup chosen in the plan builder. */
   trainingLocation?: TrainingLocation;
+  /** Date (YYYY-MM-DD) the current weekly plan was created; earlier days don't count as missed. */
+  planStartDate?: string;
   gear?: GearId[];
   trainingDaysPerWeek?: number;
   /** Weekdays the person trains (0 = Sunday); the others are rest days. */

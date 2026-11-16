@@ -12,6 +12,9 @@ import {
 import { useFitnessApp } from '../navigation/FitnessAppContext';
 import { useAppTheme } from '../theme/appTheme';
 import { RestTimerModal } from '../components/RestTimerModal';
+import { ExerciseThumb } from '../components/ExerciseThumb';
+import { ExerciseDetailModal } from './ExerciseDetailModal';
+import { Exercise } from '../types/fitness';
 import { EXERCISES_DATABASE, MUSCLE_GROUPS_META } from '../data/exercisesData';
 import { localDateISO, nextStreakDays } from '../utils/date';
 
@@ -31,6 +34,7 @@ export const ActiveWorkoutScreen = ({ navigation }: any) => {
   const planTargets = activeWorkout ? weeklySplit.find(d => d.splitTitle === activeWorkout.title)?.prescriptions : undefined;
 
   const [restTimerVisible, setRestTimerVisible] = useState(false);
+  const [howToExercise, setHowToExercise] = useState<Exercise | null>(null);
   const [restSeconds, setRestSeconds] = useState(profile.restTimerSeconds || 90);
   const [now, setNow] = useState(Date.now());
 
@@ -152,7 +156,12 @@ export const ActiveWorkoutScreen = ({ navigation }: any) => {
             >
               {/* Exercise Header */}
               <View style={styles.exCardHeader}>
-                <View style={{ flex: 1 }}>
+                {exInfo ? (
+                  <TouchableOpacity activeOpacity={0.8} onPress={() => setHowToExercise(exInfo)} accessibilityLabel={`How to do ${exLog.exerciseName}`}>
+                    <ExerciseThumb exercise={exInfo} width={64} height={70} />
+                  </TouchableOpacity>
+                ) : null}
+                <TouchableOpacity style={{ flex: 1 }} activeOpacity={exInfo ? 0.7 : 1} disabled={!exInfo} onPress={() => exInfo && setHowToExercise(exInfo)}>
                   <View style={[styles.muscleTag, { backgroundColor: `${meta?.color || theme.primary}22` }]}>
                     <Text style={[styles.muscleTagText, { color: meta?.color || theme.primary }]}>
                       {exLog.muscleGroup.toUpperCase()}
@@ -162,7 +171,8 @@ export const ActiveWorkoutScreen = ({ navigation }: any) => {
                   {planTargets?.[exLog.exerciseId] ? (
                     <Text style={[styles.targetText, { color: theme.primary }]}>Target: {planTargets[exLog.exerciseId]}</Text>
                   ) : null}
-                </View>
+                  {exInfo ? <Text style={[styles.howToLink, { color: theme.primary }]}>How to do it ›</Text> : null}
+                </TouchableOpacity>
 
                 {/* Rest Timer Button */}
                 <TouchableOpacity
@@ -314,6 +324,9 @@ export const ActiveWorkoutScreen = ({ navigation }: any) => {
         initialSeconds={restSeconds}
         onClose={() => setRestTimerVisible(false)}
       />
+      {howToExercise ? (
+        <ExerciseDetailModal visible exercise={howToExercise} onClose={() => setHowToExercise(null)} />
+      ) : null}
     </View>
   );
 };
@@ -406,8 +419,14 @@ const styles = StyleSheet.create({
     padding: 14,
     marginBottom: 14,
   },
+  howToLink: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    marginTop: 4,
+  },
   exCardHeader: {
     flexDirection: 'row',
+    gap: 12,
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     marginBottom: 12,

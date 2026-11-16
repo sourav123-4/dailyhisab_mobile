@@ -759,6 +759,7 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
   const replaceWeeklySplit = async (split: WorkoutSplitDay[]) => {
     setWeeklySplit(split);
     await persist('SPLIT', split);
+    await updateProfile({ planStartDate: localDateISO() });
   };
 
   const updateSplitDay = async (dayIndex: number, updatedDay: Partial<WorkoutSplitDay>) => {

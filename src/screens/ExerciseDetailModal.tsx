@@ -144,7 +144,7 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
 
           {/* Bottom Add to Workout Action */}
           <View style={styles.bottomActions}>
-            {activeWorkout && (
+            {activeWorkout && !activeWorkout.exercises.some(e => e.exerciseId === exercise.id) && (
               <TouchableOpacity
                 activeOpacity={0.8}
                 style={[styles.addWorkoutBtn, { backgroundColor: theme.primary }]}
