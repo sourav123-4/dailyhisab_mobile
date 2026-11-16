@@ -3,10 +3,10 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useFitnessApp } from '../navigation/FitnessAppContext';
 import { useAppTheme } from '../theme/appTheme';
 import { localDateISO } from '../utils/date';
+import { ProgressRing } from './ProgressRing';
 
 const MACRO_COLORS = { protein: '#2DB3A6', carbs: '#D9B45A', fats: '#D98AB0' };
 const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-const CHART_HEIGHT = 92;
 
 type Status = { label: string; tone: 'good' | 'warn' | 'bad' | 'idle'; message: string };
 
@@ -118,7 +118,6 @@ export function NutritionInsightCard({ onLogFood }: { onLogFood: () => void }) {
   const logged = week.slice(0, -1).filter(d => d.kcal > 0);
   const avg = logged.length ? Math.round(logged.reduce((s, d) => s + d.kcal, 0) / logged.length) : 0;
   const proteinDays = proteinTarget ? week.filter(d => d.protein >= proteinTarget * 0.9).length : 0;
-  const scaleMax = Math.max(target * 1.25, ...week.map(d => d.kcal), 1);
   const barColor = (kcal: number, isToday: boolean) => {
     if (!kcal) return theme.surfaceAlt;
     if (!target) return theme.primary;
@@ -203,22 +202,27 @@ export function NutritionInsightCard({ onLogFood }: { onLogFood: () => void }) {
         </View>
       ) : null}
 
-      {/* Last 7 days */}
-      <Text style={[styles.chartTitle, { color: theme.text }]}>Last 7 days</Text>
-      <View style={[styles.chart, { height: CHART_HEIGHT + 34 }]}>
-        {target ? (
-          <View style={[styles.targetLine, { bottom: 18 + (target / scaleMax) * CHART_HEIGHT, borderColor: theme.muted }]}>
-            <Text style={[styles.targetLabel, { color: theme.muted, backgroundColor: theme.surface }]}>target</Text>
-          </View>
-        ) : null}
+      {/* Last 7 days: one ring per day, filled to the share of the calorie target eaten */}
+      <View style={styles.chartHead}>
+        <Text style={[styles.chartTitle, { color: theme.text }]}>Last 7 days</Text>
+        {target ? <Text style={[styles.chartSub, { color: theme.subtle }]}>% of {target} kcal</Text> : null}
+      </View>
+      <View style={styles.week}>
         {week.map((d, i) => {
           const isToday = i === week.length - 1;
-          const h = d.kcal ? Math.max(4, (d.kcal / scaleMax) * CHART_HEIGHT) : 4;
+          const ratio = target ? d.kcal / target : 0;
+          const color = barColor(d.kcal, isToday);
           return (
-            <View key={d.iso} style={styles.barCol}>
-              <Text style={[styles.barValue, { color: theme.subtle }]} numberOfLines={1}>{d.kcal ? Math.round(d.kcal) : ''}</Text>
-              <View style={[styles.bar, { height: h, backgroundColor: barColor(d.kcal, isToday) }]} />
-              <Text style={[styles.barLabel, { color: isToday ? theme.primary : theme.subtle, fontWeight: isToday ? '800' : '600' }]}>{d.letter}</Text>
+            <View key={d.iso} style={styles.weekCol}>
+              <Text style={[styles.weekDay, { color: isToday ? theme.primary : theme.muted, fontWeight: isToday ? '800' : '700' }]}>
+                {isToday ? 'Today' : d.letter}
+              </Text>
+              <ProgressRing size={38} stroke={4.5} progress={ratio} color={color} track={theme.surfaceAlt}>
+                <Text style={[styles.weekPct, { color: d.kcal ? theme.text : theme.subtle }]}>
+                  {d.kcal && target ? `${Math.round(ratio * 100)}` : '–'}
+                </Text>
+              </ProgressRing>
+              <Text style={[styles.weekKcal, { color: theme.subtle }]} numberOfLines={1}>{d.kcal ? `${Math.round(d.kcal)}` : ' '}</Text>
             </View>
           );
         })}
@@ -278,14 +282,14 @@ const styles = StyleSheet.create({
   suggestName: { flex: 1, fontSize: 13.5, fontWeight: '600' },
   suggestMeta: { fontSize: 12, fontWeight: '600' },
   suggestNote: { fontSize: 11, marginTop: 6 },
-  chartTitle: { fontSize: 14, fontWeight: '800', marginTop: 16, marginBottom: 6 },
-  chart: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, position: 'relative' },
-  targetLine: { position: 'absolute', left: 0, right: 0, borderTopWidth: 1, borderStyle: 'dashed', zIndex: 1 },
-  targetLabel: { position: 'absolute', right: 0, top: -8, fontSize: 9.5, fontWeight: '700', paddingHorizontal: 3 },
-  barCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
-  barValue: { fontSize: 9, fontWeight: '700', marginBottom: 2 },
-  bar: { width: '70%', borderRadius: 6 },
-  barLabel: { fontSize: 11, marginTop: 4, height: 14 },
+  chartHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 18, marginBottom: 10 },
+  chartTitle: { fontSize: 14, fontWeight: '800' },
+  chartSub: { fontSize: 11.5, fontWeight: '700' },
+  week: { flexDirection: 'row' },
+  weekCol: { flex: 1, alignItems: 'center' },
+  weekDay: { fontSize: 11, marginBottom: 6 },
+  weekPct: { fontSize: 10.5, fontWeight: '800' },
+  weekKcal: { fontSize: 9.5, fontWeight: '600', marginTop: 4 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 10 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   legendDot: { width: 9, height: 9, borderRadius: 3 },

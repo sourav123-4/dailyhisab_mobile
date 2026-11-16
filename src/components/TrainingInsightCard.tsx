@@ -3,9 +3,9 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useAppTheme } from '../theme/appTheme';
 import { WorkoutSession, WorkoutSplitDay } from '../types/fitness';
 import { localDateISO } from '../utils/date';
+import { ProgressRing } from './ProgressRing';
 
 const DAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const CHART_HEIGHT = 64;
 
 type DayState = 'done' | 'missed' | 'today' | 'planned' | 'rest' | 'extra';
 
@@ -92,60 +92,82 @@ export function TrainingInsightCard({
   }
 
   const toneColor = { good: theme.success, warn: theme.warning, bad: theme.danger, idle: theme.muted }[tone];
-  const toneSoft = { good: theme.successSoft, warn: theme.warningSoft, bad: theme.dangerSoft, idle: theme.surfaceAlt }[tone];
-  const maxMinutes = Math.max(60, ...data.days.map(d => d.minutes));
   const change = data.lastMinutes ? Math.round(((data.minutes - data.lastMinutes) / data.lastMinutes) * 100) : null;
 
-  const stateStyle = (state: DayState) => {
-    switch (state) {
-      case 'done':
-      case 'extra':
-        return { color: theme.success, mark: '✓' };
-      case 'missed':
-        return { color: theme.danger, mark: '✕' };
-      case 'today':
-        return { color: theme.primary, mark: '•' };
-      case 'planned':
-        return { color: theme.border, mark: '' };
-      default:
-        return { color: theme.surfaceAlt, mark: '' };
-    }
-  };
+  const shortTitle = (title?: string) => (title || '').replace(/&.*$/, '').trim().split(/\s+/)[0] || '';
+  const progress = data.plannedTotal ? data.doneTotal / data.plannedTotal : 0;
+  const volumeText = data.volume >= 1000 ? `${(data.volume / 1000).toFixed(1)} t` : `${Math.round(data.volume)} kg`;
 
   return (
     <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.borderSoft }]}>
-      <View style={styles.header}>
-        <Text style={[styles.title, { color: theme.text }]}>Training this week</Text>
-        <Text style={[styles.count, { color: theme.text }]}>
-          {data.doneTotal}
-          <Text style={{ color: theme.subtle, fontWeight: '600' }}>/{data.plannedTotal} done</Text>
-        </Text>
-      </View>
+      <Text style={[styles.title, { color: theme.text }]}>Training this week</Text>
 
-      <View style={[styles.status, { backgroundColor: toneSoft }]}>
-        <View style={[styles.statusPill, { backgroundColor: toneColor }]}>
-          <Text style={styles.statusPillText}>{label}</Text>
+      {/* Ring + summary */}
+      <View style={styles.top}>
+        <ProgressRing size={104} stroke={11} progress={progress} color={progress >= 1 ? theme.success : theme.primary} track={theme.surfaceAlt}>
+          <Text style={[styles.ringValue, { color: theme.text }]}>
+            {data.doneTotal}
+            <Text style={[styles.ringOf, { color: theme.subtle }]}>/{data.plannedTotal}</Text>
+          </Text>
+          <Text style={[styles.ringLabel, { color: theme.subtle }]}>workouts</Text>
+        </ProgressRing>
+        <View style={styles.summary}>
+          <View style={[styles.statusPill, { backgroundColor: toneColor }]}>
+            <Text style={styles.statusPillText}>{label}</Text>
+          </View>
+          <Text style={[styles.statusText, { color: theme.text }]}>{message}</Text>
+          <Text style={[styles.meta, { color: theme.muted }]}>
+            {data.minutes} min · {volumeText} lifted
+            {change === null ? '' : ' · '}
+            {change === null ? null : (
+              <Text style={{ color: change >= 0 ? theme.success : theme.danger, fontWeight: '800' }}>
+                {change >= 0 ? '▲' : '▼'} {Math.abs(change)}% vs last week
+              </Text>
+            )}
+          </Text>
         </View>
-        <Text style={[styles.statusText, { color: theme.text }]}>{message}</Text>
       </View>
 
-      <View style={[styles.chart, { height: CHART_HEIGHT + 40 }]}>
+      {/* Day circles */}
+      <View style={[styles.days, { borderTopColor: theme.borderSoft }]}>
         {data.days.map((d, i) => {
-          const s = stateStyle(d.state);
-          const h = d.minutes ? Math.max(6, (d.minutes / maxMinutes) * CHART_HEIGHT) : d.planned ? 6 : 3;
           const isToday = i === todayIndex;
+          let circle: React.ReactNode;
+          if (d.state === 'done' || d.state === 'extra') {
+            circle = (
+              <View style={[styles.circle, { backgroundColor: theme.success, borderColor: theme.success }]}>
+                <Text style={styles.circleMark}>✓</Text>
+              </View>
+            );
+          } else if (d.state === 'missed') {
+            circle = (
+              <View style={[styles.circle, { backgroundColor: theme.danger, borderColor: theme.danger }]}>
+                <Text style={styles.circleMark}>✕</Text>
+              </View>
+            );
+          } else if (d.state === 'today') {
+            circle = (
+              <View style={[styles.circle, { borderColor: theme.primary, backgroundColor: theme.primarySoft }]}>
+                <View style={[styles.todayDot, { backgroundColor: theme.primary }]} />
+              </View>
+            );
+          } else if (d.state === 'planned') {
+            circle = <View style={[styles.circle, { borderColor: theme.border }]} />;
+          } else {
+            circle = (
+              <View style={styles.circleRest}>
+                <View style={[styles.restDot, { backgroundColor: theme.border }]} />
+              </View>
+            );
+          }
           return (
-            <View key={d.iso} style={styles.col}>
-              <Text style={[styles.value, { color: theme.subtle }]} numberOfLines={1}>{d.minutes ? `${d.minutes}m` : ''}</Text>
-              <View
-                style={[
-                  styles.bar,
-                  { height: h, backgroundColor: d.minutes ? s.color : d.state === 'missed' ? theme.dangerSoft : s.color },
-                  d.state === 'planned' || d.state === 'today' ? { borderWidth: 1.5, borderColor: s.color, borderStyle: 'dashed', backgroundColor: 'transparent', height: Math.max(h, 14) } : null,
-                ]}
-              />
-              <Text style={[styles.mark, { color: s.color }]}>{s.mark || ' '}</Text>
-              <Text style={[styles.day, { color: isToday ? theme.primary : theme.subtle, fontWeight: isToday ? '800' : '600' }]}>{d.label}</Text>
+            <View key={d.iso} style={styles.dayCol}>
+              <Text style={[styles.dayName, { color: isToday ? theme.primary : theme.muted, fontWeight: isToday ? '800' : '700' }]}>{d.label}</Text>
+              {circle}
+              <Text style={[styles.dayTitle, { color: d.planned ? theme.text : theme.subtle }]} numberOfLines={1}>
+                {d.planned ? shortTitle(d.plan?.splitTitle) : 'rest'}
+              </Text>
+              <Text style={[styles.dayMin, { color: theme.subtle }]} numberOfLines={1}>{d.minutes ? `${d.minutes}m` : ' '}</Text>
             </View>
           );
         })}
@@ -164,33 +186,34 @@ export function TrainingInsightCard({
           </View>
         ))}
       </View>
-
-      <Text style={[styles.summary, { color: theme.muted }]}>
-        {data.minutes} min trained · {data.volume >= 1000 ? `${(data.volume / 1000).toFixed(1)} t` : `${Math.round(data.volume)} kg`} lifted
-        {change === null ? '' : ` · ${change >= 0 ? '+' : ''}${change}% time vs last week`}
-      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: { borderRadius: 20, borderWidth: 1, padding: 16, marginBottom: 14 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
-  title: { fontSize: 16, fontWeight: '800' },
-  count: { fontSize: 15, fontWeight: '800' },
-  status: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, padding: 10, marginBottom: 12 },
-  statusPill: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999 },
+  title: { fontSize: 16, fontWeight: '800', marginBottom: 12 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  ringValue: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
+  ringOf: { fontSize: 15, fontWeight: '700' },
+  ringLabel: { fontSize: 11, fontWeight: '700', marginTop: -2 },
+  summary: { flex: 1, gap: 6 },
+  statusPill: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
   statusPillText: { color: '#ffffff', fontSize: 11.5, fontWeight: '800' },
-  statusText: { flex: 1, fontSize: 12.5, lineHeight: 17, fontWeight: '600' },
-  chart: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  col: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
-  value: { fontSize: 9.5, fontWeight: '700', marginBottom: 2 },
-  bar: { width: '72%', borderRadius: 6 },
-  mark: { fontSize: 12, fontWeight: '900', marginTop: 3, height: 15 },
-  day: { fontSize: 11, height: 14 },
-  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 8 },
+  statusText: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  meta: { fontSize: 12, fontWeight: '600' },
+  days: { flexDirection: 'row', marginTop: 16, paddingTop: 14, borderTopWidth: 1 },
+  dayCol: { flex: 1, alignItems: 'center' },
+  dayName: { fontSize: 11.5, marginBottom: 6 },
+  circle: { width: 34, height: 34, borderRadius: 17, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  circleMark: { color: '#ffffff', fontSize: 15, fontWeight: '900' },
+  todayDot: { width: 10, height: 10, borderRadius: 5 },
+  circleRest: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
+  restDot: { width: 6, height: 6, borderRadius: 3 },
+  dayTitle: { fontSize: 10.5, fontWeight: '700', marginTop: 6, maxWidth: '96%' },
+  dayMin: { fontSize: 10, fontWeight: '600', marginTop: 1 },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 12 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  legendDot: { width: 9, height: 9, borderRadius: 3 },
+  legendDot: { width: 9, height: 9, borderRadius: 5 },
   legendText: { fontSize: 11, fontWeight: '600' },
-  summary: { fontSize: 12, lineHeight: 17, marginTop: 8 },
 });
