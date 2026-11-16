@@ -101,7 +101,7 @@ export const MuscleAnatomyViewer: React.FC<MuscleAnatomyViewerProps> = ({
           <ExerciseVideoPlayer exercise={representativeExercise} compact />
         </View>
       ) : (
-        <View style={[styles.mapStage, { backgroundColor: theme.surfaceAlt }]}>
+        <View style={styles.mapStage}>
           <MuscleBodyMap
             {...muscleTargetsForGroup(selectedMuscle)}
             primaryNames={activeMeta.keyMuscles}
@@ -123,6 +123,8 @@ export const MuscleAnatomyViewer: React.FC<MuscleAnatomyViewerProps> = ({
               {activeMeta.subtitle}
             </Text>
           </View>
+          {/* In map view the chips under the body already list these. */}
+          {viewMode === 'motion' ? (
           <View style={styles.tagsRow}>
             {activeMeta.keyMuscles.map((muscleName, index) => (
               <View
@@ -138,6 +140,7 @@ export const MuscleAnatomyViewer: React.FC<MuscleAnatomyViewerProps> = ({
               </View>
             ))}
           </View>
+          ) : null}
         </View>
       )}
     </View>
@@ -198,7 +201,6 @@ const styles = StyleSheet.create({
   },
   mapStage: {
     borderRadius: 16,
-    padding: 12,
   },
   pillsContainer: {
     flexDirection: 'row',
