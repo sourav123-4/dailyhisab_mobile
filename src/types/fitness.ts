@@ -161,6 +161,8 @@ export interface AIChatMessage {
   sender: 'user' | 'assistant';
   text: string;
   timestamp: string;
+  /** Assistant messages only: 'offline' = built-in tip, 'error' = the AI could not be reached. */
+  kind?: 'ai' | 'offline' | 'error';
   suggestedAction?: {
     type: 'start_workout' | 'log_weight' | 'view_exercise' | 'apply_routine';
     payload?: any;

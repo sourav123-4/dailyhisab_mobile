@@ -1,7 +1,7 @@
 import { deleteSecret, getSecret, setSecret } from './secureStorage';
 import { AIChatMessage, UserProfile } from '../types/fitness';
 import { ACTIVE_ENV } from '../config/active-env';
-import { geminiGenerateContent, isAiProxyAvailable } from './aiProxy';
+import { geminiGenerateContent, groqChatViaProxy, isAiProxyAvailable } from './aiProxy';
 
 const GEMINI_KEY_STORAGE = '@titan_gemini_api_key';
 
@@ -50,102 +50,201 @@ export async function clearGeminiApiKey(): Promise<void> {
   await deleteSecret(GEMINI_KEY_STORAGE);
 }
 
+/** What the coach knows about today, so answers can use the person's real numbers. */
+export interface CoachContext {
+  todayPlan?: { title: string; isRestDay: boolean; exercises: string[] };
+  nutritionToday?: { calories: number; protein: number; carbs: number; fats: number; meals: string[] };
+  recentWorkouts?: { date: string; title: string; durationMinutes: number; totalVolumeKg: number }[];
+  weightTrend?: { date: string; weightKg: number }[];
+}
+
+export type CoachReply = {
+  text: string;
+  /** 'ai' = a real AI answer; 'offline' = built-in tips (no AI available); 'error' = the AI could not be reached. */
+  kind: 'ai' | 'offline' | 'error';
+};
+
+const GOAL_LABEL: Record<string, string> = {
+  weight_gain: 'gain weight and muscle',
+  muscle_gain: 'build muscle while staying lean',
+  weight_loss: 'lose fat',
+  maintenance: 'stay fit and strong',
+};
+
+const known = (value: number | undefined, unit: string) => (value && value > 0 ? `${value} ${unit}` : 'not set');
+
+function buildCoachInstructions(profile: UserProfile, context: CoachContext = {}): string {
+  const today = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const lines = [
+    'You are TitanAI, the coach inside the TitanFit app: an expert strength & conditioning coach and sports nutritionist.',
+    'Never mention Google, Gemini, OpenAI or any underlying model; you are TitanAI.',
+    '',
+    'HOW TO ANSWER',
+    '- Answer the exact question first, in the first sentence. Then give only the detail that helps.',
+    '- Be specific: give numbers (sets, reps, rest, kg, grams, kcal, ml, minutes) instead of vague advice.',
+    '- Use the athlete data below whenever it is relevant, and do the arithmetic for them (e.g. protein per meal, calories left today).',
+    '- Match length to the question: a short question gets a short answer (2-6 lines); a plan or "explain" request can be longer, but stay under about 350 words unless asked for more.',
+    '- Format for a phone chat bubble: short paragraphs, "- " bullets, **bold** for key numbers. Use "### " for a heading only in long answers. Never use tables or code blocks.',
+    '- Prefer Indian foods and portions (roti, rice, dal, paneer, curd, eggs, chicken, soya) unless the athlete asks otherwise.',
+    '- If something important is missing (e.g. their weight is not set), say what you assumed in one short line.',
+    '- If the question is not about fitness, training, nutrition, sleep, recovery or health habits, briefly say you are a fitness coach and steer back.',
+    '- For pain, injury, illness or medical conditions: give safe general guidance and advise seeing a doctor or physiotherapist. Never diagnose.',
+    '- Reply in the language the athlete writes in (English, Hindi, Bengali or Hinglish).',
+    '',
+    `TODAY: ${today}`,
+    '',
+    'ATHLETE',
+    `- Name: ${profile.name || 'not set'}; gender: ${profile.gender || 'not set'}; age: ${known(profile.age, 'years')}`,
+    `- Goal: ${GOAL_LABEL[profile.fitnessGoal] || profile.fitnessGoal || 'not set'}; experience: ${profile.experience || 'not set'}; activity: ${String(profile.activityLevel || 'not set').replace(/_/g, ' ')}`,
+    `- Weight now: ${known(profile.currentWeightKg, 'kg')}; target: ${known(profile.targetWeightKg, 'kg')}; height: ${known(profile.heightCm, 'cm')}`,
+    `- Daily targets: ${known(profile.targetCalories, 'kcal')}, protein ${known(profile.targetProteinGrams, 'g')}, carbs ${known(profile.targetCarbsGrams, 'g')}, fats ${known(profile.targetFatsGrams, 'g')}, water ${known(profile.dailyWaterTargetMl, 'ml')}`,
+    `- Water logged today: ${profile.todayWaterMl || 0} ml; streak: ${profile.streakDays || 0} days`,
+  ];
+
+  if (context.todayPlan) {
+    lines.push(
+      `- Today's plan: ${context.todayPlan.isRestDay ? 'rest day' : context.todayPlan.title}` +
+        (context.todayPlan.exercises.length ? ` (${context.todayPlan.exercises.join('; ')})` : '')
+    );
+  }
+  if (context.nutritionToday) {
+    const n = context.nutritionToday;
+    lines.push(
+      `- Eaten today: ${n.calories} kcal, protein ${n.protein} g, carbs ${n.carbs} g, fats ${n.fats} g` +
+        (n.meals.length ? ` (meals: ${n.meals.join('; ')})` : ' (nothing logged yet)')
+    );
+  }
+  if (context.recentWorkouts?.length) {
+    lines.push(
+      `- Recent workouts: ${context.recentWorkouts
+        .map(w => `${w.date} ${w.title} (${w.durationMinutes} min, ${Math.round(w.totalVolumeKg)} kg volume)`)
+        .join('; ')}`
+    );
+  }
+  if (context.weightTrend?.length) {
+    lines.push(`- Weight log: ${context.weightTrend.map(w => `${w.date} ${w.weightKg} kg`).join('; ')}`);
+  }
+  return lines.join('\n');
+}
+
 /**
- * Generate intelligent, science-backed fitness advice using Google Gemini API
+ * Turns the saved chat into model turns: only real questions and real AI answers (not the
+ * welcome text, offline tips or error notices), starting with a question and alternating roles.
+ */
+function buildConversation(history: AIChatMessage[], prompt: string) {
+  const turns: { role: 'user' | 'model'; text: string }[] = [];
+  history
+    .filter(m => m.id !== 'msg_welcome' && m.kind !== 'offline' && m.kind !== 'error' && m.text.trim())
+    .slice(-12)
+    .forEach(m => {
+      const role = m.sender === 'user' ? 'user' : 'model';
+      const last = turns[turns.length - 1];
+      if (last && last.role === role) last.text += `\n\n${m.text}`;
+      else turns.push({ role, text: m.text });
+    });
+  while (turns.length && turns[0].role !== 'user') turns.shift();
+  const last = turns[turns.length - 1];
+  if (last && last.role === 'user') last.text += `\n\n${prompt}`;
+  else turns.push({ role: 'user', text: prompt });
+  return turns;
+}
+
+const CUT_SHORT_NOTE = '\n\n_(Answer was long and got cut short. Send "continue" for the rest.)_';
+
+async function askGemini(model: string, system: string, turns: { role: 'user' | 'model'; text: string }[], apiKey: string) {
+  const response = await geminiGenerateContent(model, {
+    systemInstruction: { parts: [{ text: system }] },
+    contents: turns.map(t => ({ role: t.role, parts: [{ text: t.text }] })),
+    generationConfig: {
+      temperature: 0.5,
+      // Thinking tokens count against this limit, so leave plenty of room for the visible answer.
+      maxOutputTokens: 4096,
+      thinkingConfig: { thinkingBudget: 1024 },
+    },
+  }, apiKey);
+  if (!response.ok) return { ok: false as const, status: response.status };
+  const candidate = response.data?.candidates?.[0];
+  const text = (candidate?.content?.parts || [])
+    .filter((part: any) => typeof part?.text === 'string' && !part.thought)
+    .map((part: any) => part.text)
+    .join('')
+    .trim();
+  if (!text) return { ok: false as const, status: candidate?.finishReason === 'SAFETY' ? 451 : 502 };
+  return { ok: true as const, text: candidate?.finishReason === 'MAX_TOKENS' ? text + CUT_SHORT_NOTE : text };
+}
+
+async function askGroq(system: string, turns: { role: 'user' | 'model'; text: string }[]) {
+  const response = await groqChatViaProxy({
+    model: 'openai/gpt-oss-20b',
+    temperature: 0.5,
+    max_tokens: 1024,
+    reasoning_effort: 'low',
+    messages: [
+      { role: 'system', content: system },
+      ...turns.map(t => ({ role: t.role === 'model' ? 'assistant' : 'user', content: t.text })),
+    ],
+  });
+  const choice = response.ok ? response.data?.choices?.[0] : null;
+  const text = String(choice?.message?.content || '').trim();
+  if (!text) return null;
+  return choice?.finish_reason === 'length' ? text + CUT_SHORT_NOTE : text;
+}
+
+/**
+ * TitanAI coach answer. Uses the person's own key, or the signed-in AI proxy; without either it
+ * returns built-in tips marked 'offline'. When the AI is configured but unreachable it returns an
+ * 'error' reply that says so, instead of passing off a canned tip as an answer.
  */
 export async function generateFitnessAdviceWithGemini(
   prompt: string,
   profile: UserProfile,
-  chatHistory: AIChatMessage[] = []
-): Promise<string> {
+  chatHistory: AIChatMessage[] = [],
+  context: CoachContext = {}
+): Promise<CoachReply> {
   const apiKey = await getActiveGeminiApiKey();
-  const model = (ACTIVE_ENV.GEMINI_MODEL || 'gemini-2.5-flash').trim();
-
-  // Without a personal key or a signed-in proxy session, answer from the built-in coaching engine
-  if (!apiKey && !isAiProxyAvailable()) {
-    return generateSmartOfflineCoaching(prompt, profile);
+  const proxy = isAiProxyAvailable();
+  if (!apiKey && !proxy) {
+    return {
+      kind: 'offline',
+      text: `${generateSmartOfflineCoaching(prompt, profile)}\n\n_Offline tip. Sign in (or add your AI key in AI settings) for answers to your exact question._`,
+    };
   }
 
-  const systemInstructions = `You are TitanAI, an elite AI strength & conditioning coach, biomechanics specialist, and sports nutritionist for athlete ${profile.name || 'Athlete'}. Never mention Google, Gemini, or any underlying third-party models; always refer to yourself exclusively as TitanAI or TitanFit AI Coach.
-Athlete Profile:
-- Goal: ${profile.fitnessGoal} (${profile.fitnessGoal === 'weight_loss' ? 'Fat Loss / Cutting' : profile.fitnessGoal === 'muscle_gain' ? 'Hypertrophy / Lean Bulk' : 'Strength & Athletic Performance'})
-- Current Bodyweight: ${profile.currentWeightKg} kg (Target: ${profile.targetWeightKg} kg, Height: ${profile.heightCm} cm, Age: ${profile.age})
-- Daily Calorie Target: ${profile.targetCalories} kcal (Protein: ${profile.targetProteinGrams}g, Carbs: ${profile.targetCarbsGrams}g, Fats: ${profile.targetFatsGrams}g)
-- Experience Level: ${profile.experience}
-- Daily Water Target: ${profile.dailyWaterTargetMl} ml (Logged today: ${profile.todayWaterMl} ml)
+  const system = buildCoachInstructions(profile, context);
+  const turns = buildConversation(chatHistory, prompt);
+  const preferred = (ACTIVE_ENV.GEMINI_MODEL || 'gemini-2.5-flash').trim();
+  const models = Array.from(new Set([preferred, 'gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite']));
 
-Coaching Guidelines:
-1. Provide comprehensive, expert-level sports science and hypertrophy coaching as TitanAI.
-2. For workout splits/routines: specify exact exercises, sets, reps, rest intervals (e.g. 90-120s), and RPE targets.
-3. For anatomy/biomechanics: explain muscle heads (e.g. clavicular vs sternal pectorals, long head vs short head biceps, lateral vs medial deltoids) and proper lifting form cues.
-4. For nutrition: provide precise calorie & macro breakdowns, high-protein meal examples, and pre/post workout fueling advice.
-5. Format clearly with markdown headings, bullet points, and motivational cues.`;
-
-  // Build Gemini contents array with conversation history
-  const contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
-
-  // Add recent conversation turns
-  const recentHistory = chatHistory.slice(-4);
-  for (const msg of recentHistory) {
-    contents.push({
-      role: msg.sender === 'user' ? 'user' : 'model',
-      parts: [{ text: msg.text }],
-    });
-  }
-
-  // Add current query with system context
-  const fullPrompt = contents.length === 0
-    ? `${systemInstructions}\n\nAthlete Question:\n${prompt}`
-    : `Context:\n${systemInstructions}\n\nQuestion:\n${prompt}`;
-
-  contents.push({
-    role: 'user',
-    parts: [{ text: fullPrompt }],
-  });
-
-  const tryModelList = [model, 'gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite'];
-
-  for (const curModel of tryModelList) {
+  let lastStatus = 0;
+  for (const model of models) {
     try {
-      const response = await geminiGenerateContent(curModel, {
-        contents,
-        generationConfig: {
-          temperature: 0.7,
-          maxOutputTokens: 900,
-        },
-      }, apiKey);
-
-      if (!response.ok) {
-        console.warn(`Gemini API error with ${curModel} (${response.status})`);
-
-        if (response.status === 429) {
-          return `⚡ AI engine rate limit reached temporarily. Progressive Overload Tip for ${profile.name}: Prioritize ${profile.targetProteinGrams}g daily protein and maintain 1-2 RIR (reps in reserve) across your main compound lifts!`;
-        }
-
-        if (response.status === 404) {
-          // Try next model in list
-          continue;
-        }
-
-        if (response.status === 0 || response.status === 400 || response.status === 401 || response.status === 403) {
-          return generateSmartOfflineCoaching(prompt, profile);
-        }
-
-        continue;
-      }
-
-      const data = response.data;
-      const candidateText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-
-      if (candidateText && candidateText.trim().length > 0) {
-        return candidateText.trim();
-      }
-    } catch (error: any) {
-      console.warn(`AI engine fetch error with ${curModel}:`, error);
+      const result = await askGemini(model, system, turns, apiKey);
+      if (result.ok) return { kind: 'ai', text: result.text };
+      lastStatus = result.status;
+      // A personal key that is invalid will fail on every model.
+      if (apiKey && (result.status === 400 || result.status === 401 || result.status === 403) && model === models[models.length - 1]) break;
+      if (result.status === 0) break; // proxy unavailable (signed out mid-request)
+    } catch (error) {
+      console.warn(`TitanAI ${model} failed:`, error);
+      lastStatus = 503;
     }
   }
 
-  return generateSmartOfflineCoaching(prompt, profile);
+  // Second engine through the same signed-in proxy, used when Gemini is rate-limited or down.
+  if (proxy) {
+    try {
+      const text = await askGroq(system, turns);
+      if (text) return { kind: 'ai', text };
+    } catch (error) {
+      console.warn('TitanAI backup engine failed:', error);
+    }
+  }
+
+  let reason = "I couldn't reach the AI right now. Check your internet connection and tap Try again.";
+  if (lastStatus === 429) reason = 'The AI is busy right now (too many requests). Wait a minute and tap Try again.';
+  else if (apiKey && (lastStatus === 400 || lastStatus === 401 || lastStatus === 403)) reason = 'Your AI key was rejected. Open AI settings and check or remove the key.';
+  else if (lastStatus === 451) reason = "I can't answer that one. Try asking it a different way.";
+  return { kind: 'error', text: reason };
 }
 
 /**
@@ -162,9 +261,7 @@ function generateSmartOfflineCoaching(prompt: string, profile: UserProfile): str
 • **Snack**: Greek yogurt / hung curd + roasted chana, or a sprouts chaat (~20-25g)
 • **Dinner**: Fish or chicken tikka (150g) + veggies, or soya chunks (60g dry) + dal (~35-40g)
 • **Veg swaps**: paneer, tofu, soya chunks, rajma, chole, moong dal, curd and milk
-• **Tip**: Spread protein evenly across the day; log each meal with "Log Meal / Scan" to track your ${profile.targetCalories} kcal target.
-
-💡 *Add your AI key in Coach settings for meal plans built around your exact preferences.*`;
+• **Tip**: Spread protein evenly across the day; log each meal with "Log Meal / Scan" to track your ${profile.targetCalories} kcal target.`;
   }
 
   if (q.includes('protein') || q.includes('macro') || q.includes('calorie') || q.includes('diet')) {
@@ -173,9 +270,7 @@ function generateSmartOfflineCoaching(prompt: string, profile: UserProfile): str
 • **Daily Protein**: ${profile.targetProteinGrams}g (~2.2g per kg bodyweight)
 • **Carbohydrates**: ${profile.targetCarbsGrams}g for glycogen replenishment
 • **Healthy Fats**: ${profile.targetFatsGrams}g for hormonal optimization
-• **Hydration**: ${profile.dailyWaterTargetMl} ml water daily (you logged ${profile.todayWaterMl} ml today).
-
-💡 *Tip: Activate your AI Engine Key in Coach Settings to unlock unlimited real-time vision & conversational analysis!*`;
+• **Hydration**: ${profile.dailyWaterTargetMl} ml water daily (you logged ${profile.todayWaterMl} ml today).`;
   }
 
   if (q.includes('split') || q.includes('routine') || q.includes('workout') || q.includes('exercise')) {
@@ -197,9 +292,7 @@ function generateSmartOfflineCoaching(prompt: string, profile: UserProfile): str
   return `🤖 **TitanAI Coach**:
 • Focus on consistency: 3-5 structured training sessions per week.
 • Train each muscle group 2x weekly with 10-20 hard working sets per week near failure (RPE 8-9).
-• Track every workout in your Active Workout logger and watch the 3D exercise video demos for flawless form!
-
-💡 *Tip: Add your AI engine key in Settings to activate real-time custom answers and photo meal recognition.*`;
+• Track every workout in your Active Workout logger and watch the 3D exercise video demos for flawless form!`;
 }
 
 /**

@@ -16,7 +16,7 @@ import {
 import { EXERCISES_DATABASE } from '../data/exercisesData';
 import { ACTIVE_ENV } from '../config/active-env';
 import { AppThemeName } from '../theme/appTheme';
-import { generateFitnessAdviceWithGemini } from '../services/geminiAiService';
+import { CoachContext, CoachReply, generateFitnessAdviceWithGemini } from '../services/geminiAiService';
 import { localDateISO, nextStreakDays } from '../utils/date';
 import { LOCAL_DATA_OWNER, scopedStorageKey, TITANFIT_STORAGE_KEYS } from '../services/dataOwner';
 import { readFromCloud, saveToCloud } from '../services/sync';
@@ -65,7 +65,10 @@ interface FitnessContextType {
   deleteMeal: (mealId: string) => Promise<void>;
   updateSplitDay: (dayIndex: number, updatedDay: Partial<WorkoutSplitDay>) => Promise<void>;
   replaceWeeklySplit: (split: WorkoutSplitDay[]) => Promise<void>;
-  sendAICoachQuery: (prompt: string) => Promise<string>;
+  /** Asks the coach. With `retry`, re-asks the last question in place of a failed answer. */
+  sendAICoachQuery: (prompt: string, options?: { retry?: boolean }) => Promise<CoachReply>;
+  /** Starts a fresh coach conversation. */
+  clearAIChat: () => Promise<void>;
   triggerRestTimer: (seconds?: number) => void;
   clearRestTimer: () => void;
   claimDailyStreak: () => Promise<number>;
@@ -772,46 +775,77 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
     setActiveRestTimer(null);
   };
 
-  const sendAICoachQuery = async (prompt: string): Promise<string> => {
-    const userMsg: AIChatMessage = {
-      id: `user_${Date.now()}`,
-      sender: 'user',
-      text: prompt,
+  /** Today's plan, food and recent training, so the coach can answer with real numbers. */
+  const buildCoachContext = (): CoachContext => {
+    const todayPlan = weeklySplit.find((d) => d.dayIndex === new Date().getDay());
+    const exerciseName = (id: string) => EXERCISES_DATABASE.find((e) => e.id === id)?.name || id;
+    return {
+      todayPlan: todayPlan
+        ? {
+            title: todayPlan.splitTitle,
+            isRestDay: todayPlan.isRestDay,
+            exercises: todayPlan.exerciseIds
+              .slice(0, 10)
+              .map((id) => `${exerciseName(id)}${todayPlan.prescriptions?.[id] ? ` ${todayPlan.prescriptions[id]}` : ''}`),
+          }
+        : undefined,
+      nutritionToday: {
+        calories: totalConsumedCalories,
+        protein: totalConsumedProtein,
+        carbs: totalConsumedCarbs,
+        fats: totalConsumedFats,
+        meals: mealsToday.slice(0, 8).map((m) => `${m.mealType}: ${m.name} (${m.calories} kcal, ${m.protein} g protein)`),
+      },
+      recentWorkouts: workoutHistory.slice(0, 5).map((w) => ({
+        date: String(w.date).slice(0, 10),
+        title: w.title,
+        durationMinutes: w.durationMinutes,
+        totalVolumeKg: w.totalVolumeKg,
+      })),
+      weightTrend: [...weightHistory]
+        .sort((x, y) => String(y.date).localeCompare(String(x.date)))
+        .slice(0, 6)
+        .map((w) => ({ date: String(w.date).slice(0, 10), weightKg: w.weightKg })),
+    };
+  };
+
+  const saveChat = (next: AIChatMessage[]) => {
+    AsyncStorage.setItem(STORAGE_KEYS.AI_CHAT, JSON.stringify(next.slice(-60))).catch(() => undefined);
+    return next;
+  };
+
+  const sendAICoachQuery = async (prompt: string, options: { retry?: boolean } = {}): Promise<CoachReply> => {
+    // On retry the question is already in the chat; drop the failed answer that followed it.
+    let history = aiChatHistory;
+    if (options.retry && history[history.length - 1]?.kind === 'error') history = history.slice(0, -1);
+    if (!options.retry) {
+      history = [...history, { id: `user_${Date.now()}`, sender: 'user', text: prompt, timestamp: new Date().toISOString() }];
+    }
+    setAiChatHistory(saveChat(history));
+
+    let reply: CoachReply;
+    try {
+      // The question is passed separately, so leave it out of the history sent with it.
+      reply = await generateFitnessAdviceWithGemini(prompt, profile, history.slice(0, -1), buildCoachContext());
+    } catch (err) {
+      console.warn('TitanAI error:', err);
+      reply = { kind: 'error', text: "Something went wrong while answering. Tap Try again." };
+    }
+
+    const aiMsg: AIChatMessage = {
+      id: `ai_${Date.now()}`,
+      sender: 'assistant',
+      text: reply.text,
+      kind: reply.kind,
       timestamp: new Date().toISOString(),
     };
+    setAiChatHistory((prev) => saveChat([...prev.filter((m) => !(options.retry && m.kind === 'error')), aiMsg]));
+    return reply;
+  };
 
-    setAiChatHistory((prev) => [...prev, userMsg]);
-
-    try {
-      const aiReply = await generateFitnessAdviceWithGemini(prompt, profile, aiChatHistory);
-
-      const aiMsg: AIChatMessage = {
-        id: `ai_${Date.now()}`,
-        sender: 'assistant',
-        text: aiReply,
-        timestamp: new Date().toISOString(),
-      };
-
-      setAiChatHistory((prev) => {
-        const next = [...prev, aiMsg];
-        AsyncStorage.setItem(STORAGE_KEYS.AI_CHAT, JSON.stringify(next));
-        return next;
-      });
-
-      return aiReply;
-    } catch (err: any) {
-      console.warn('Gemini AI error:', err);
-      const errReply =
-        'Coach advice: Progressive overload and a 300-500 kcal surplus or deficit is the most reliable scientific way to reach your physique goal!';
-      const aiMsg: AIChatMessage = {
-        id: `ai_${Date.now()}`,
-        sender: 'assistant',
-        text: errReply,
-        timestamp: new Date().toISOString(),
-      };
-      setAiChatHistory((prev) => [...prev, aiMsg]);
-      return errReply;
-    }
+  const clearAIChat = async () => {
+    setAiChatHistory(DEFAULT_AI_MESSAGES);
+    await AsyncStorage.removeItem(STORAGE_KEYS.AI_CHAT).catch(() => undefined);
   };
 
   const loginGuest = async () => {
@@ -863,6 +897,7 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
         updateSplitDay,
         replaceWeeklySplit,
         sendAICoachQuery,
+        clearAIChat,
         triggerRestTimer,
         clearRestTimer,
         claimDailyStreak,

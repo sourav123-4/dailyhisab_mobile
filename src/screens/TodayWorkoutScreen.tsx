@@ -400,7 +400,7 @@ export const TodayWorkoutScreen = ({ navigation }: any) => {
       <VoiceWorkoutModal
         visible={voiceModalVisible}
         onClose={() => setVoiceModalVisible(false)}
-        onProcessAIQuery={sendAICoachQuery}
+        onProcessAIQuery={async query => (await sendAICoachQuery(query)).text}
         onParsedWeight={logWeight}
       />
 

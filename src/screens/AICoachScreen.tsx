@@ -14,7 +14,7 @@ import {
   View,
 } from 'react-native';
 import { KeyboardAvoidingView } from '../components/KeyboardAvoidingView';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useFitnessApp } from '../navigation/FitnessAppContext';
 import { useAppMode } from '../navigation/AppModeContext';
 import { useAppTheme } from '../theme/appTheme';
@@ -99,17 +99,58 @@ function TypingBubble({ theme }: { theme: any }) {
   );
 }
 
-// AI replies use **bold**, *italic* and leading "* " / "- " bullets; show them as formatting, not symbols.
-function renderInlineMarkdown(text: string) {
-  const normalized = text.replace(/^[ \t]*[*-][ \t]+/gm, '• ');
-  return normalized.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*)/g).map((part, idx) => {
-    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-      return <Text key={idx} style={{ fontWeight: '800' }}>{part.slice(2, -2)}</Text>;
+// AI replies use light markdown; show it as formatting instead of raw symbols.
+function renderInline(text: string, keyPrefix: string) {
+  return text.split(/(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\*[^*\n]+\*|_[^_\n]+_)/g).map((part, idx) => {
+    const key = `${keyPrefix}-${idx}`;
+    if ((part.startsWith('**') && part.endsWith('**')) || (part.startsWith('__') && part.endsWith('__'))) {
+      if (part.length > 4) return <Text key={key} style={{ fontWeight: '800' }}>{part.slice(2, -2)}</Text>;
     }
-    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
-      return <Text key={idx} style={{ fontStyle: 'italic' }}>{part.slice(1, -1)}</Text>;
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return <Text key={key} style={{ fontWeight: '700' }}>{part.slice(1, -1)}</Text>;
+    }
+    if (((part.startsWith('*') && part.endsWith('*')) || (part.startsWith('_') && part.endsWith('_'))) && part.length > 2) {
+      return <Text key={key} style={{ fontStyle: 'italic' }}>{part.slice(1, -1)}</Text>;
     }
     return part;
+  });
+}
+
+function renderMarkdown(text: string, color: string) {
+  const lines = text.replace(/\r/g, '').split('\n');
+  return lines.map((raw, i) => {
+    const key = `l${i}`;
+    const line = raw.replace(/\s+$/, '');
+    if (!line.trim()) return <View key={key} style={{ height: 6 }} />;
+    const heading = line.match(/^\s*#{1,6}\s+(.*)$/);
+    if (heading) {
+      return (
+        <Text key={key} selectable style={[styles.mdHeading, { color }]}>
+          {renderInline(heading[1].replace(/\*\*/g, ''), key)}
+        </Text>
+      );
+    }
+    if (/^\s*([-*_])\s*\1\s*\1[\s\-*_]*$/.test(line)) {
+      return <View key={key} style={[styles.mdRule, { backgroundColor: color }]} />;
+    }
+    const bullet = line.match(/^(\s*)[-*•]\s+(.*)$/);
+    const numbered = line.match(/^(\s*)(\d+[.)])\s+(.*)$/);
+    if (bullet || numbered) {
+      const indent = Math.min(2, Math.floor(((bullet || numbered)![1] || '').length / 2));
+      const marker = bullet ? '•' : numbered![2];
+      const body = bullet ? bullet[2] : numbered![3];
+      return (
+        <View key={key} style={[styles.mdListRow, { paddingLeft: indent * 14 }]}>
+          <Text selectable style={[styles.msgText, styles.mdMarker, { color }]}>{marker}</Text>
+          <Text selectable style={[styles.msgText, styles.mdListText, { color }]}>{renderInline(body, key)}</Text>
+        </View>
+      );
+    }
+    return (
+      <Text key={key} selectable style={[styles.msgText, { color }]}>
+        {renderInline(line, key)}
+      </Text>
+    );
   });
 }
 
@@ -117,7 +158,7 @@ export const AICoachScreen = () => {
   const theme = useAppTheme();
   const navigation = useNavigation<any>();
   const { setAppMode } = useAppMode();
-  const { aiChatHistory, sendAICoachQuery, profile } = useFitnessApp();
+  const { aiChatHistory, sendAICoachQuery, clearAIChat, profile } = useFitnessApp();
   const [inputText, setInputText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
 
@@ -272,13 +313,31 @@ export const AICoachScreen = () => {
     };
   }, [navigation]);
 
+  useFocusEffect(
+    React.useCallback(() => {
+      checkActiveKey();
+    }, [])
+  );
+
+  // A new question scrolls to the bottom; a new answer scrolls to its first line, so long
+  // answers are read from the top instead of landing at their last line.
+  const lastMessage = aiChatHistory[aiChatHistory.length - 1];
   useEffect(() => {
-    if (aiChatHistory.length > 0) {
-      setTimeout(() => {
+    if (!lastMessage) return;
+    const timer = setTimeout(() => {
+      if (lastMessage.sender === 'assistant' && aiChatHistory.length > 1) {
+        try {
+          flatListRef.current?.scrollToIndex({ index: aiChatHistory.length - 1, viewPosition: 0, viewOffset: 8, animated: true });
+        } catch {
+          flatListRef.current?.scrollToEnd({ animated: true });
+        }
+      } else {
         flatListRef.current?.scrollToEnd({ animated: true });
-      }, 150);
-    }
-  }, [aiChatHistory.length]);
+      }
+    }, 150);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastMessage?.id]);
 
   const checkActiveKey = async () => {
     // Only a personal key is ever shown in the input; the app's key lives server-side.
@@ -310,10 +369,7 @@ export const AICoachScreen = () => {
 
     try {
       const reply = await sendAICoachQuery(messageToSend.trim());
-      if (fromVoice && reply) speakReply(reply);
-      setTimeout(() => {
-        flatListRef.current?.scrollToEnd({ animated: true });
-      }, 100);
+      if (fromVoice && reply.kind !== 'error') speakReply(reply.text);
     } catch (e) {
       console.warn('AI Coach error:', e);
     } finally {
@@ -321,11 +377,32 @@ export const AICoachScreen = () => {
     }
   };
 
+  const handleRetry = async () => {
+    const lastQuestion = [...aiChatHistory].reverse().find(m => m.sender === 'user');
+    if (!lastQuestion || isTyping) return;
+    setIsTyping(true);
+    try {
+      await sendAICoachQuery(lastQuestion.text, { retry: true });
+    } finally {
+      setIsTyping(false);
+    }
+  };
+
+  const handleNewChat = () => {
+    if (isTyping) return;
+    Alert.alert('Start a new chat?', 'This clears the current conversation with the coach.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'New chat', style: 'destructive', onPress: () => { stopSpeaking(); clearAIChat(); } },
+    ]);
+  };
+
+  const weightLabel = profile.currentWeightKg > 0 ? `${profile.currentWeightKg} kg` : 'my weight';
   const promptSuggestions = [
-    'Generate full Bulking weekly split',
-    'High protein meal ideas for 80kg',
-    'How to break Bench Press plateau',
-    'Pre-workout creatine & hydration protocol',
+    "What should I eat for the rest of today?",
+    `High-protein Indian meals for ${weightLabel}`,
+    "Explain today's workout and how heavy to go",
+    'How do I break a bench press plateau?',
+    `How much water and creatine should I take?`,
   ];
 
   const renderMessage = ({ item }: { item: AIChatMessage }) => {
@@ -342,12 +419,29 @@ export const AICoachScreen = () => {
             styles.msgBubble,
             isUser
               ? [styles.userBubble, { backgroundColor: theme.primary }]
-              : [styles.aiBubble, { backgroundColor: theme.surfaceAlt, borderColor: theme.borderSoft }],
+              : [
+                  styles.aiBubble,
+                  item.kind === 'error'
+                    ? { backgroundColor: theme.dangerSoft, borderColor: theme.danger }
+                    : { backgroundColor: theme.surfaceAlt, borderColor: theme.borderSoft },
+                ],
           ]}
         >
-          <Text style={[styles.msgText, { color: isUser ? '#FFFFFF' : theme.text }]}>
-            {renderInlineMarkdown(item.text)}
-          </Text>
+          {isUser ? (
+            <Text selectable style={[styles.msgText, { color: '#FFFFFF' }]}>{item.text}</Text>
+          ) : (
+            renderMarkdown(item.text, item.kind === 'error' ? theme.danger : theme.text)
+          )}
+          {item.kind === 'error' && item.id === lastMessage?.id ? (
+            <TouchableOpacity
+              onPress={handleRetry}
+              disabled={isTyping}
+              activeOpacity={0.8}
+              style={[styles.retryBtn, { backgroundColor: theme.primary, opacity: isTyping ? 0.5 : 1 }]}
+            >
+              <Text style={styles.retryText}>Try again</Text>
+            </TouchableOpacity>
+          ) : null}
           <Text style={[styles.msgTime, { color: isUser ? 'rgba(255,255,255,0.7)' : theme.muted }]}>
             {new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
           </Text>
@@ -374,7 +468,13 @@ export const AICoachScreen = () => {
               <Text style={[styles.speakingPillText, { color: theme.primary }]}>🔊 Speaking · Tap to stop</Text>
             </TouchableOpacity>
           ) : (
-            <Text style={[styles.toolbarCaption, { color: theme.muted }]} numberOfLines={1}>Training, form & diet answers</Text>
+            aiChatHistory.length > 1 ? (
+              <TouchableOpacity onPress={handleNewChat} activeOpacity={0.75} style={[styles.newChatBtn, { borderColor: theme.borderSoft, backgroundColor: theme.surfaceAlt }]}>
+                <Text style={[styles.newChatText, { color: theme.text }]}>＋ New chat</Text>
+              </TouchableOpacity>
+            ) : (
+              <Text style={[styles.toolbarCaption, { color: theme.muted }]} numberOfLines={1}>Training, form & diet answers</Text>
+            )
           )}
 
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -407,7 +507,7 @@ export const AICoachScreen = () => {
         renderItem={renderMessage}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.chatListContent}
-        onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
+        onScrollToIndexFailed={() => flatListRef.current?.scrollToEnd({ animated: true })}
         ListFooterComponent={
           isTyping ? <TypingBubble theme={theme} /> : null
         }
@@ -488,7 +588,7 @@ export const AICoachScreen = () => {
               }, 120);
             }}
             multiline
-            maxLength={300}
+            maxLength={1000}
           />
         )}
 
@@ -540,7 +640,7 @@ export const AICoachScreen = () => {
               onChangeText={setGeminiKeyInput}
               autoCapitalize="none"
               autoCorrect={false}
-              secureTextEntry={false}
+              secureTextEntry
             />
 
             <View style={styles.modalButtonsRow}>
@@ -697,7 +797,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   msgBubble: {
-    maxWidth: '82%',
+    maxWidth: '84%',
+    flexShrink: 1,
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 16,
@@ -710,8 +811,54 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   msgText: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 14.5,
+    lineHeight: 21,
+  },
+  mdHeading: {
+    fontSize: 15.5,
+    lineHeight: 22,
+    fontWeight: '800',
+    marginTop: 4,
+    marginBottom: 2,
+  },
+  mdRule: {
+    height: StyleSheet.hairlineWidth,
+    opacity: 0.25,
+    marginVertical: 6,
+  },
+  mdListRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginVertical: 1,
+  },
+  mdMarker: {
+    minWidth: 18,
+    fontWeight: '800',
+  },
+  mdListText: {
+    flex: 1,
+  },
+  retryBtn: {
+    alignSelf: 'flex-start',
+    marginTop: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  retryText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+    fontSize: 13,
+  },
+  newChatBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  newChatText: {
+    fontSize: 12,
+    fontWeight: '800',
   },
   msgTime: {
     fontSize: 10,
