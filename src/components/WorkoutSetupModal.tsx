@@ -21,6 +21,7 @@ import {
 import { dailyTargetsForGoal } from '../utils/musclePlan';
 import { EquipmentScanUnavailableError, scanEquipmentPhoto } from '../services/equipmentScanService';
 import { AppIcon } from './AppIcon';
+import { COMMON_DUMBBELL_KG, formatKg } from './WeightPickerModal';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const STEP_TITLES = ['Where do you train?', 'What equipment do you have?', 'Your schedule & goal', 'Your full plan'];
@@ -55,6 +56,7 @@ export function WorkoutSetupModal({ visible, onClose }: { visible: boolean; onCl
   // A first-time setup starts with nothing ticked; after that, with the saved equipment.
   const savedGear = () => (profile.trainingLocation ? gearForProfile(profile) : []);
   const [gear, setGear] = useState<GearId[]>(savedGear);
+  const [dumbbellKg, setDumbbellKg] = useState<number[]>(profile.dumbbellWeightsKg || []);
   // The weekdays the person trains (0 = Sunday); everything else is a rest day.
   const savedDays = () =>
     profile.trainingDayIndexes?.length
@@ -171,6 +173,7 @@ export function WorkoutSetupModal({ visible, onClose }: { visible: boolean; onCl
           await updateProfile({
             trainingLocation: location,
             gear,
+            ...(gear.includes('dumbbells') ? { dumbbellWeightsKg: [...dumbbellKg].sort((a, b) => a - b) } : {}),
             trainingDaysPerWeek: days,
             trainingDayIndexes: trainingDays,
             fitnessGoal: goal,
@@ -283,6 +286,29 @@ export function WorkoutSetupModal({ visible, onClose }: { visible: boolean; onCl
                   </TouchableOpacity>
                 );
               })}
+              {gear.includes('dumbbells') && location !== 'gym' ? (
+                <View style={[card, styles.dumbbellBox]}>
+                  <Text style={[styles.gearTitle, { color: theme.text }]}>Your dumbbell sizes</Text>
+                  <Text style={[styles.optionText, { color: theme.muted, marginBottom: 10 }]}>
+                    Tick each size you own (a pair of 2.5 kg = 2.5). Workouts will start with these weights.
+                  </Text>
+                  <View style={styles.kgChips}>
+                    {[...new Set([...COMMON_DUMBBELL_KG.filter(w => w <= 25), ...dumbbellKg])].sort((a, b) => a - b).map(w => {
+                      const on = dumbbellKg.includes(w);
+                      return (
+                        <TouchableOpacity
+                          key={w}
+                          activeOpacity={0.8}
+                          onPress={() => setDumbbellKg(prev => (on ? prev.filter(x => x !== w) : [...prev, w]))}
+                          style={[styles.kgChip, { backgroundColor: on ? theme.primary : theme.surfaceAlt, borderColor: on ? theme.primary : theme.borderSoft }]}
+                        >
+                          <Text style={[styles.kgChipText, { color: on ? '#ffffff' : theme.text }]}>{formatKg(w)} kg</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+              ) : null}
               <Text style={[styles.countNote, { color: theme.subtle }]}>
                 With this you can do {available} of {EXERCISES_DATABASE.length} exercises in the library.
               </Text>
@@ -444,6 +470,10 @@ export function WorkoutSetupModal({ visible, onClose }: { visible: boolean; onCl
 }
 
 const styles = StyleSheet.create({
+  dumbbellBox: { padding: 14, marginTop: 4 },
+  kgChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  kgChip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
+  kgChipText: { fontSize: 13, fontWeight: '800' },
   container: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', minHeight: 60, paddingHorizontal: 16, borderBottomWidth: 1, gap: 12 },
   headerBtn: { width: 28, height: 36, justifyContent: 'center' },

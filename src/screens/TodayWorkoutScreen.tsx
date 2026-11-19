@@ -17,6 +17,7 @@ import { Skeleton, SkeletonGroup } from '../components/Skeleton';
 import { ExerciseDetailModal } from './ExerciseDetailModal';
 import { Exercise } from '../types/fitness';
 import { formatRecordDate, localDateISO } from '../utils/date';
+import { useTodayISO } from '../hooks/useTodayISO';
 
 const DAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const WATER_STEP_ML = 250;
@@ -49,9 +50,14 @@ export const TodayWorkoutScreen = ({ navigation }: any) => {
     setPlanSetupRequested,
   } = useFitnessApp();
 
-  const todayIndex = new Date().getDay();
-  const todayISO = localDateISO();
+  // Follows the clock, so a screen left open overnight moves on to the new day.
+  const todayISO = useTodayISO();
+  const todayIndex = new Date(`${todayISO}T12:00:00`).getDay();
   const [selectedDayIndex, setSelectedDayIndex] = useState(todayIndex);
+  // A new day selects the new day, so Start never begins yesterday's workout.
+  useEffect(() => {
+    setSelectedDayIndex(todayIndex);
+  }, [todayIndex]);
   const [voiceModalVisible, setVoiceModalVisible] = useState(false);
   const [foodScannerVisible, setFoodScannerVisible] = useState(false);
   const [planVisible, setPlanVisible] = useState(false);

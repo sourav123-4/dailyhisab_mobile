@@ -152,6 +152,8 @@ export interface UserProfile {
   trainingLocation?: TrainingLocation;
   /** Date (YYYY-MM-DD) the current weekly plan was created; earlier days don't count as missed. */
   planStartDate?: string;
+  /** Weights (kg) of the dumbbells the person owns, one entry per size, e.g. [2.5, 5]. */
+  dumbbellWeightsKg?: number[];
   gear?: GearId[];
   trainingDaysPerWeek?: number;
   /** Weekdays the person trains (0 = Sunday); the others are rest days. */

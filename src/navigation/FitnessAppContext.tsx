@@ -18,6 +18,8 @@ import { ACTIVE_ENV } from '../config/active-env';
 import { AppThemeName } from '../theme/appTheme';
 import { CoachContext, CoachReply, generateFitnessAdviceWithGemini } from '../services/geminiAiService';
 import { localDateISO, nextStreakDays } from '../utils/date';
+import { useTodayISO } from '../hooks/useTodayISO';
+import { useHisabApp } from './HisabAppContext';
 import { LOCAL_DATA_OWNER, scopedStorageKey, TITANFIT_STORAGE_KEYS } from '../services/dataOwner';
 import { readFromCloud, saveToCloud } from '../services/sync';
 
@@ -203,6 +205,8 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
   const [weightHistory, setWeightHistory] = useState<WeightEntry[]>(DEFAULT_WEIGHT_HISTORY);
   const [bodyMeasurements, setBodyMeasurements] = useState<BodyMeasurement[]>(DEFAULT_MEASUREMENTS);
   const [activeWorkout, setActiveWorkout] = useState<WorkoutSession | null>(null);
+  const todayISO = useTodayISO();
+  const { showToast } = useHisabApp();
   const [aiChatHistory, setAiChatHistory] = useState<AIChatMessage[]>(DEFAULT_AI_MESSAGES);
   const [meals, setMeals] = useState<FoodMealLog[]>(DEFAULT_TODAY_MEALS);
   const [themeName, setThemeNameState] = useState<AppThemeName>('cyber');
@@ -487,8 +491,13 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
   const firstSetFor = (exerciseId: string): WorkoutSet => {
     const ex = EXERCISES_DATABASE.find(e => e.id === exerciseId);
     const last = lastSetFor(exerciseId);
-    // Bodyweight moves start at 0 kg (no extra load) instead of a made-up 20 kg.
-    const startWeight = last?.weightKg ?? (ex?.equipment === 'bodyweight' ? 0 : 20);
+    // Bodyweight moves start at 0 kg (no extra load). Dumbbell moves start from a dumbbell the
+    // person actually owns; other kit starts at 20 kg until a set is logged.
+    const owned = [...(profile.dumbbellWeightsKg || [])].sort((a, b) => a - b);
+    const ownedStart = owned.length ? owned[Math.floor((owned.length - 1) / 2)] : undefined;
+    const startWeight =
+      last?.weightKg ??
+      (ex?.equipment === 'bodyweight' ? 0 : ex?.equipment === 'dumbbell' || ex?.equipment === 'kettlebell' ? ownedStart ?? 5 : 20);
     return {
       id: `set_${Date.now()}_${exerciseId}_1`,
       setNumber: 1,
@@ -663,6 +672,47 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
     return finishedSession;
   };
 
+  /**
+   * A workout left open from an earlier day is closed when a new day starts: sets already ticked
+   * are saved to that day's history, and an untouched one is dropped. Today then starts fresh
+   * from today's plan instead of resuming yesterday's.
+   */
+  useEffect(() => {
+    if (isLoading || !activeWorkout || !activeWorkout.date || activeWorkout.date >= todayISO) return;
+    const stale = activeWorkout;
+    const doneExercises = stale.exercises
+      .map(e => ({ ...e, sets: e.sets.filter(set => set.isCompleted) }))
+      .filter(e => e.sets.length > 0);
+    setActiveWorkout(null);
+    AsyncStorage.removeItem(STORAGE_KEYS.ACTIVE_WORKOUT).catch(() => undefined);
+    if (!doneExercises.length) {
+      showToast({ type: 'info', title: 'New day', message: `Yesterday's unfinished workout was cleared. Today's plan is ready.` });
+      return;
+    }
+    const doneSets = doneExercises.reduce((n, e) => n + e.sets.length, 0);
+    // The real end time is unknown, so estimate about 3 minutes per completed set.
+    const durationMinutes = Math.min(120, Math.max(5, doneSets * 3));
+    const saved: WorkoutSession = {
+      ...stale,
+      exercises: doneExercises,
+      durationMinutes,
+      totalVolumeKg: volumeOf(doneExercises),
+      caloriesBurned: Math.round(5 * (profile.currentWeightKg || 70) * (durationMinutes / 60)),
+      isCompleted: true,
+    };
+    setWorkoutHistory(prev => {
+      const next = [saved, ...prev.filter(w => w.id !== saved.id)];
+      persist('WORKOUTS', next);
+      return next;
+    });
+    showToast({
+      type: 'success',
+      title: 'Saved your last workout',
+      message: `${doneSets} ${doneSets === 1 ? 'set' : 'sets'} from ${saved.title} ${doneSets === 1 ? 'was' : 'were'} saved to ${saved.date}. Today's plan is ready.`,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoading, activeWorkout?.id, activeWorkout?.date, todayISO]);
+
   const claimDailyStreak = async (): Promise<number> => {
     const todayStr = localDateISO();
     const nextStreak = nextStreakDays(profile.lastWorkoutDate, profile.streakDays, todayStr);
@@ -724,8 +774,7 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
     });
   };
 
-  const todayStr = localDateISO();
-  const mealsToday = meals.filter((m) => m.date === todayStr);
+  const mealsToday = meals.filter((m) => m.date === todayISO);
 
   const totalConsumedCalories = mealsToday.reduce((sum, m) => sum + (m.calories || 0), 0);
   const totalConsumedProtein = mealsToday.reduce((sum, m) => sum + (m.protein || 0), 0);

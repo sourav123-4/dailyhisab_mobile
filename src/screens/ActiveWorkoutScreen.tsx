@@ -13,6 +13,7 @@ import { useFitnessApp } from '../navigation/FitnessAppContext';
 import { useAppTheme } from '../theme/appTheme';
 import { RestTimerModal } from '../components/RestTimerModal';
 import { ExerciseThumb } from '../components/ExerciseThumb';
+import { WeightPickerModal, formatKg } from '../components/WeightPickerModal';
 import { ExerciseDetailModal } from './ExerciseDetailModal';
 import { Exercise } from '../types/fitness';
 import { EXERCISES_DATABASE, MUSCLE_GROUPS_META } from '../data/exercisesData';
@@ -35,6 +36,14 @@ export const ActiveWorkoutScreen = ({ navigation }: any) => {
 
   const [restTimerVisible, setRestTimerVisible] = useState(false);
   const [howToExercise, setHowToExercise] = useState<Exercise | null>(null);
+  const [weightPick, setWeightPick] = useState<{
+    exerciseId: string;
+    setId: string;
+    setNumber: number;
+    kg: number;
+    name: string;
+    equipment?: Exercise['equipment'];
+  } | null>(null);
   const [restSeconds, setRestSeconds] = useState(profile.restTimerSeconds || 90);
   const [now, setNow] = useState(Date.now());
 
@@ -188,7 +197,9 @@ export const ActiveWorkoutScreen = ({ navigation }: any) => {
               <View style={styles.tableHeaderRow}>
                 <Text style={[styles.tableColHeader, { flex: 0.8, color: theme.subtle }]}>SET</Text>
                 <Text style={[styles.tableColHeader, { flex: 1.2, color: theme.subtle }]}>PREVIOUS</Text>
-                <Text style={[styles.tableColHeader, { flex: 1.4, color: theme.subtle }]}>{profile.unit.toUpperCase()}</Text>
+                <Text style={[styles.tableColHeader, { flex: 1.4, color: theme.subtle }]}>
+                  {exInfo?.equipment === 'dumbbell' || exInfo?.equipment === 'kettlebell' ? 'KG EACH' : 'KG'}
+                </Text>
                 <Text style={[styles.tableColHeader, { flex: 1.2, color: theme.subtle }]}>REPS</Text>
                 <Text style={[styles.tableColHeader, { flex: 0.9, textAlign: 'center', color: theme.subtle }]}>DONE</Text>
               </View>
@@ -218,20 +229,29 @@ export const ActiveWorkoutScreen = ({ navigation }: any) => {
                     </TouchableOpacity>
 
                     <Text style={[styles.prevCol, { flex: 1.2, color: theme.muted }]}>
-                      {set.previousWeight ? `${set.previousWeight}kg × ${set.previousReps}` : '—'}
+                      {set.previousWeight ? `${formatKg(set.previousWeight)}kg × ${set.previousReps}` : '—'}
                     </Text>
 
                     {/* Weight Input */}
                     <View style={{ flex: 1.4, paddingRight: 6 }}>
-                      <TextInput
-                        style={[styles.numInput, { color: theme.text, backgroundColor: theme.input, borderColor: theme.borderSoft }]}
-                        keyboardType="numeric"
-                        defaultValue={set.weightKg.toString()}
-                        onEndEditing={(e) => {
-                          const w = parseFloat(e.nativeEvent.text) || 0;
-                          logSetToActiveWorkout(exLog.exerciseId, { id: set.id, weightKg: w });
-                        }}
-                      />
+                      <TouchableOpacity
+                        activeOpacity={0.75}
+                        onPress={() =>
+                          setWeightPick({
+                            exerciseId: exLog.exerciseId,
+                            setId: set.id,
+                            setNumber: set.setNumber,
+                            kg: set.weightKg,
+                            name: exLog.exerciseName,
+                            equipment: exInfo?.equipment,
+                          })
+                        }
+                        style={[styles.numInput, styles.weightBtn, { backgroundColor: theme.input, borderColor: theme.borderSoft }]}
+                        accessibilityLabel={`Set ${set.setNumber} weight ${formatKg(set.weightKg)} kilograms, tap to change`}
+                      >
+                        <Text style={[styles.weightText, { color: theme.text }]}>{formatKg(set.weightKg)}</Text>
+                        <Text style={[styles.weightCaret, { color: theme.subtle }]}>▾</Text>
+                      </TouchableOpacity>
                     </View>
 
                     {/* Reps Input */}
@@ -323,6 +343,25 @@ export const ActiveWorkoutScreen = ({ navigation }: any) => {
         visible={restTimerVisible}
         initialSeconds={restSeconds}
         onClose={() => setRestTimerVisible(false)}
+      />
+      <WeightPickerModal
+        visible={!!weightPick}
+        exerciseName={weightPick?.name || ''}
+        equipment={weightPick?.equipment}
+        setNumber={weightPick?.setNumber || 1}
+        initialKg={weightPick?.kg || 0}
+        onClose={() => setWeightPick(null)}
+        onApply={(kg, toRemaining) => {
+          if (!weightPick) return;
+          const exLog = activeWorkout?.exercises.find(e => e.exerciseId === weightPick.exerciseId);
+          logSetToActiveWorkout(weightPick.exerciseId, { id: weightPick.setId, weightKg: kg });
+          if (toRemaining && exLog) {
+            exLog.sets
+              .filter(s => s.setNumber > weightPick.setNumber && !s.isCompleted)
+              .forEach(s => logSetToActiveWorkout(weightPick.exerciseId, { id: s.id, weightKg: kg }));
+          }
+          setWeightPick(null);
+        }}
       />
       {howToExercise ? (
         <ExerciseDetailModal visible exercise={howToExercise} onClose={() => setHowToExercise(null)} />
@@ -418,6 +457,20 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 14,
     marginBottom: 14,
+  },
+  weightBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+  },
+  weightText: {
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  weightCaret: {
+    fontSize: 10,
+    marginTop: 2,
   },
   howToLink: {
     fontSize: 12.5,
