@@ -1,4 +1,4 @@
-import type { ActivityLevel, Difficulty, UserProfile, WeightGoal } from '../types/fitness';
+import type { ActivityLevel, Difficulty, GainPace, UserProfile, WeightGoal } from '../types/fitness';
 
 /**
  * Lean-bulk plan from the user's profile, using standard sports-nutrition rules:
@@ -57,25 +57,72 @@ export function muscleGainTargets(profile: UserProfile): MuscleGainTargets {
   };
 }
 
-export type DailyTargets = { calories: number; proteinG: number; carbsG: number; fatsG: number; waterMl: number };
+export type DailyTargets = {
+  calories: number;
+  proteinG: number;
+  carbsG: number;
+  fatsG: number;
+  waterMl: number;
+  /** Calories that hold body weight at the current activity level. */
+  maintenanceCalories: number;
+  /** calories − maintenance: positive to gain, negative to lose. */
+  surplus: number;
+  /** Expected change per week in kg (≈ surplus × 7 / 7,700). */
+  weeklyChangeKg: number;
+};
 
-/** Daily calorie and macro targets for any goal: a surplus to bulk, maintenance to recomp or maintain, a ~450 kcal deficit to lose. */
-export function dailyTargetsForGoal(profile: UserProfile, goal: WeightGoal = profile.fitnessGoal): DailyTargets {
-  if (goal === 'weight_gain') {
-    const t = muscleGainTargets(profile);
-    return { calories: t.calories, proteinG: t.proteinG, carbsG: t.carbsG, fatsG: t.fatsG, waterMl: t.waterMl };
-  }
+/**
+ * Daily surplus for a muscle-building goal. Newer lifters can use a bigger surplus because they
+ * build muscle faster; "fast" roughly doubles the rate of gain for more muscle at the cost of a
+ * little more fat.
+ */
+const GAIN_SURPLUS: Record<'muscle_gain' | 'weight_gain', Record<GainPace, Record<Difficulty, number>>> = {
+  muscle_gain: {
+    steady: { beginner: 200, intermediate: 150, advanced: 100 },
+    fast: { beginner: 350, intermediate: 300, advanced: 200 },
+  },
+  weight_gain: {
+    steady: { beginner: 400, intermediate: 300, advanced: 200 },
+    fast: { beginner: 550, intermediate: 450, advanced: 350 },
+  },
+};
+
+/**
+ * Daily calorie and macro targets for any goal:
+ * - gaining (weight_gain, muscle_gain): maintenance + a surplus set by experience and pace,
+ *   protein 2.0 g/kg (2.2 on a fast gain), fat 0.9 g/kg, carbs for the rest to fuel training;
+ * - losing: ~450 kcal below maintenance with 2.2 g/kg protein to keep muscle;
+ * - maintenance: maintenance calories, 1.8 g/kg protein.
+ */
+export function dailyTargetsForGoal(profile: UserProfile, goal: WeightGoal = profile.fitnessGoal, pace: GainPace = profile.gainPace || 'steady'): DailyTargets {
   const weight = profile.currentWeightKg || profile.startWeightKg || 70;
   const { maintenanceCalories } = muscleGainTargets(profile);
-  const losing = goal === 'weight_loss';
-  // Recomp (muscle_gain) eats at maintenance with high protein: build muscle, hold body weight.
-  const recomp = goal === 'muscle_gain';
-  const calories = roundTo(Math.max(1200, maintenanceCalories - (losing ? 450 : 0)), 10);
-  // More protein while dieting or recomping protects and builds muscle.
-  const proteinG = Math.round(weight * (losing || recomp ? 2.2 : 1.8));
-  const fatsG = Math.round(weight * 0.8);
+  const experience: Difficulty = profile.experience || 'intermediate';
+  let surplus = 0;
+  let proteinPerKg = 1.8;
+  let fatPerKg = 0.8;
+  if (goal === 'weight_gain' || goal === 'muscle_gain') {
+    surplus = GAIN_SURPLUS[goal][pace][experience];
+    proteinPerKg = pace === 'fast' ? 2.2 : 2.0;
+    fatPerKg = 0.9;
+  } else if (goal === 'weight_loss') {
+    surplus = -450;
+    proteinPerKg = 2.2;
+  }
+  const calories = roundTo(Math.max(1200, maintenanceCalories + surplus), 10);
+  const proteinG = Math.round(weight * proteinPerKg);
+  const fatsG = Math.round(weight * fatPerKg);
   const carbsG = Math.max(0, Math.round((calories - proteinG * 4 - fatsG * 9) / 4));
-  return { calories, proteinG, carbsG, fatsG, waterMl: roundTo(weight * 40, 250) };
+  return {
+    calories,
+    proteinG,
+    carbsG,
+    fatsG,
+    waterMl: roundTo(weight * 40, 250),
+    maintenanceCalories,
+    surplus: calories - maintenanceCalories,
+    weeklyChangeKg: Math.round(((calories - maintenanceCalories) * 7) / 7700 * 100) / 100,
+  };
 }
 
 export type PlanMeal = { time: string; title: string; items: string[]; calories: number; protein: number };

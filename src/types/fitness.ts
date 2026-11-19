@@ -7,6 +7,7 @@ export type Difficulty = 'beginner' | 'intermediate' | 'advanced';
 export type WeightGoal = 'weight_loss' | 'weight_gain' | 'muscle_gain' | 'maintenance';
 
 /** Equipment a person can train with, beyond their own body weight (always available). */
+export type GainPace = 'steady' | 'fast';
 export type FocusArea = 'biceps' | 'triceps' | 'shoulders' | 'back' | 'chest' | 'legs' | 'abs';
 export type GearId = 'dumbbells' | 'barbell' | 'bench' | 'pullup_bar' | 'dip_station' | 'cable' | 'machines' | 'kettlebell';
 
@@ -159,6 +160,8 @@ export interface UserProfile {
   focusAreas?: FocusArea[];
   /** Longest workout the person has time for, in minutes (warm-up included). */
   sessionMinutes?: number;
+  /** How fast to gain on a muscle-building goal: 'steady' (lean, default) or 'fast'. */
+  gainPace?: GainPace;
   gear?: GearId[];
   trainingDaysPerWeek?: number;
   /** Weekdays the person trains (0 = Sunday); the others are rest days. */

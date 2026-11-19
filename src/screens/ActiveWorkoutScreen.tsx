@@ -14,6 +14,7 @@ import { useAppTheme } from '../theme/appTheme';
 import { RestTimerModal } from '../components/RestTimerModal';
 import { ExerciseThumb } from '../components/ExerciseThumb';
 import { WeightPickerModal, formatKg } from '../components/WeightPickerModal';
+import { lightLoadReps } from '../utils/workoutPlanner';
 import { ExerciseDetailModal } from './ExerciseDetailModal';
 import { Exercise } from '../types/fitness';
 import { EXERCISES_DATABASE, MUSCLE_GROUPS_META } from '../data/exercisesData';
@@ -181,6 +182,20 @@ export const ActiveWorkoutScreen = ({ navigation }: any) => {
                     <Text style={[styles.targetText, { color: theme.primary }]}>Target: {planTargets[exLog.exerciseId]}</Text>
                   ) : null}
                   {exInfo ? <Text style={[styles.howToLink, { color: theme.primary }]}>How to do it ›</Text> : null}
+                  {(() => {
+                    // Light dumbbells: say how many reps to do with the weight actually chosen.
+                    const working = exLog.sets.find(st => !st.isCompleted) || exLog.sets[exLog.sets.length - 1];
+                    const light = working ? lightLoadReps(exLog.exerciseId, working.weightKg) : null;
+                    if (!light) return null;
+                    return (
+                      <View style={[styles.lightHint, { backgroundColor: theme.warningSoft }]}>
+                        <Text style={[styles.lightHintTitle, { color: theme.text }]}>
+                          {formatKg(working!.weightKg)} kg → do {light.reps} reps
+                        </Text>
+                        <Text style={[styles.lightHintText, { color: theme.muted }]}>{light.note}</Text>
+                      </View>
+                    );
+                  })()}
                 </TouchableOpacity>
 
                 {/* Rest Timer Button */}
@@ -470,6 +485,21 @@ const styles = StyleSheet.create({
   },
   weightCaret: {
     fontSize: 10,
+    marginTop: 2,
+  },
+  lightHint: {
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    marginTop: 8,
+  },
+  lightHintTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  lightHintText: {
+    fontSize: 12,
+    lineHeight: 16,
     marginTop: 2,
   },
   howToLink: {

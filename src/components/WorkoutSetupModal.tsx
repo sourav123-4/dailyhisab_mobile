@@ -5,7 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useAppTheme } from '../theme/appTheme';
 import { useFitnessApp } from '../navigation/FitnessAppContext';
-import { Difficulty, FocusArea, GearId, TrainingLocation, WeightGoal } from '../types/fitness';
+import { Difficulty, FocusArea, GainPace, GearId, TrainingLocation, WeightGoal } from '../types/fitness';
 import { EXERCISES_DATABASE, MUSCLE_GROUPS_META } from '../data/exercisesData';
 import {
   ALL_GEAR,
@@ -72,6 +72,7 @@ export function WorkoutSetupModal({ visible, onClose }: { visible: boolean; onCl
   const [focus, setFocus] = useState<FocusArea[]>(profile.focusAreas || []);
   // 0 = no time limit.
   const [sessionMinutes, setSessionMinutes] = useState<number>(profile.sessionMinutes || 0);
+  const [pace, setPace] = useState<GainPace>(profile.gainPace || 'steady');
   const [scanning, setScanning] = useState(false);
   const [found, setFound] = useState<string[]>([]);
   const [openDay, setOpenDay] = useState<number | null>(null);
@@ -89,14 +90,27 @@ export function WorkoutSetupModal({ visible, onClose }: { visible: boolean; onCl
     setLevel(profile.experience);
     setFocus(profile.focusAreas || []);
     setSessionMinutes(profile.sessionMinutes || 0);
+    setPace(profile.gainPace || 'steady');
+    setDumbbellKg(profile.dumbbellWeightsKg || []);
     setFound([]);
     setOpenDay(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
   const plan = useMemo(
-    () => buildWeeklyPlan({ gear, days, goal, experience: level, location, trainingDays, focus, maxMinutes: sessionMinutes || undefined }),
-    [gear, days, goal, level, location, trainingDays, focus, sessionMinutes]
+    () =>
+      buildWeeklyPlan({
+        gear,
+        days,
+        goal,
+        experience: level,
+        location,
+        trainingDays,
+        focus,
+        maxMinutes: sessionMinutes || undefined,
+        dumbbellKg: location === 'gym' ? undefined : dumbbellKg,
+      }),
+    [gear, days, goal, level, location, trainingDays, focus, sessionMinutes, dumbbellKg]
   );
 
   const toggleTrainingDay = (dayIndex: number) => {
@@ -112,7 +126,8 @@ export function WorkoutSetupModal({ visible, onClose }: { visible: boolean; onCl
     setTrainingDays(prev => (on ? prev.filter(d => d !== dayIndex) : [...prev, dayIndex]));
   };
   const available = useMemo(() => EXERCISES_DATABASE.filter(e => canDoExercise(e.id, gear)).length, [gear]);
-  const targets = useMemo(() => dailyTargetsForGoal({ ...profile, experience: level, fitnessGoal: goal }, goal), [profile, level, goal]);
+  const targets = useMemo(() => dailyTargetsForGoal({ ...profile, experience: level, fitnessGoal: goal }, goal, pace), [profile, level, goal, pace]);
+  const gaining = goal === 'weight_gain' || goal === 'muscle_gain';
 
   // Each step starts at the top, not where the previous step was scrolled to.
   useEffect(() => {
@@ -185,6 +200,7 @@ export function WorkoutSetupModal({ visible, onClose }: { visible: boolean; onCl
             trainingDaysPerWeek: days,
             trainingDayIndexes: trainingDays,
             focusAreas: focus,
+            gainPace: pace,
             sessionMinutes: sessionMinutes || undefined,
             fitnessGoal: goal,
             experience: level,
@@ -422,6 +438,34 @@ export function WorkoutSetupModal({ visible, onClose }: { visible: boolean; onCl
                 </TouchableOpacity>
               ))}
 
+              {gaining ? (
+                <>
+                  <Text style={[styles.sectionTitle, { color: theme.text }]}>Growth speed</Text>
+                  <View style={styles.chipRow}>
+                    {([
+                      { id: 'steady', label: 'Steady', hint: 'Mostly muscle, very little fat' },
+                      { id: 'fast', label: 'Fast', hint: 'More muscle sooner, a bit more fat' },
+                    ] as const).map(p => {
+                      const on = pace === p.id;
+                      return (
+                        <TouchableOpacity
+                          key={p.id}
+                          onPress={() => setPace(p.id)}
+                          activeOpacity={0.8}
+                          style={[card, styles.paceCard, on && selectedStyle]}
+                        >
+                          <Text style={[styles.gearTitle, { color: on ? theme.primary : theme.text }]}>{p.label}</Text>
+                          <Text style={[styles.optionText, { color: theme.muted }]}>{p.hint}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                  <Text style={[styles.optionText, { color: theme.muted, marginTop: 8 }]}>
+                    Eat {targets.calories} kcal a day ({targets.surplus >= 0 ? '+' : ''}{targets.surplus} over your {targets.maintenanceCalories} kcal maintenance) with {targets.proteinG} g protein. Expect about +{targets.weeklyChangeKg} kg a week.
+                  </Text>
+                </>
+              ) : null}
+
               <Text style={[styles.sectionTitle, { color: theme.text }]}>Your level</Text>
               {LEVELS.map(l => (
                 <TouchableOpacity key={l.id} onPress={() => setLevel(l.id)} activeOpacity={0.8} style={[card, styles.optionRow, level === l.id && selectedStyle]}>
@@ -445,6 +489,34 @@ export function WorkoutSetupModal({ visible, onClose }: { visible: boolean; onCl
                 <Text style={styles.heroSub}>{describeSetup({ trainingLocation: location, gear })}</Text>
                 <Text style={styles.heroSub}>
                   {GOALS.find(g => g.id === goal)?.label} · {level} · eat {targets.calories} kcal, {targets.proteinG} g protein a day
+                </Text>
+              </View>
+
+              {/* Daily food target that comes with this plan */}
+              <View style={[card, styles.foodBox]}>
+                <Text style={[styles.gearTitle, { color: theme.text }]}>Your daily food target</Text>
+                <Text style={[styles.optionText, { color: theme.muted, marginTop: 2 }]}>
+                  {targets.surplus > 0
+                    ? `${targets.maintenanceCalories} kcal keeps your weight; +${targets.surplus} kcal builds muscle. Expect about +${targets.weeklyChangeKg} kg a week.`
+                    : targets.surplus < 0
+                      ? `${Math.abs(targets.surplus)} kcal under your ${targets.maintenanceCalories} kcal maintenance. Expect about ${targets.weeklyChangeKg} kg a week.`
+                      : `Matches your ${targets.maintenanceCalories} kcal maintenance.`}
+                </Text>
+                <View style={styles.foodRow}>
+                  {[
+                    { v: `${targets.calories}`, l: 'kcal' },
+                    { v: `${targets.proteinG} g`, l: 'protein' },
+                    { v: `${targets.carbsG} g`, l: 'carbs' },
+                    { v: `${targets.fatsG} g`, l: 'fats' },
+                  ].map(t => (
+                    <View key={t.l} style={[styles.foodTile, { backgroundColor: theme.surfaceAlt }]}>
+                      <Text style={[styles.foodValue, { color: theme.text }]}>{t.v}</Text>
+                      <Text style={[styles.foodLabel, { color: theme.subtle }]}>{t.l}</Text>
+                    </View>
+                  ))}
+                </View>
+                <Text style={[styles.optionText, { color: theme.muted, marginTop: 10 }]}>
+                  Protein: {Math.round((targets.proteinG / (profile.currentWeightKg || 70)) * 10) / 10} g per kg of body weight, split over 4–5 meals of {Math.round(targets.proteinG / 4.5)} g. These become your daily targets when you use this plan.
                 </Text>
               </View>
 
@@ -557,6 +629,12 @@ const styles = StyleSheet.create({
   countNote: { fontSize: 12, textAlign: 'center', marginTop: 4 },
   chipRow: { flexDirection: 'row', gap: 10 },
   wrapChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  paceCard: { flex: 1, padding: 12, marginBottom: 0 },
+  foodBox: { padding: 14 },
+  foodRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  foodTile: { flex: 1, borderRadius: 12, paddingVertical: 10, alignItems: 'center' },
+  foodValue: { fontSize: 17, fontWeight: '900' },
+  foodLabel: { fontSize: 11, fontWeight: '700', marginTop: 2 },
   pickChip: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
   pickChipText: { fontSize: 13.5, fontWeight: '800' },
   weekRow: { flexDirection: 'row', gap: 6 },

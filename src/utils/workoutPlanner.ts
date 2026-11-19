@@ -135,7 +135,8 @@ export function estimateExerciseMinutes(id: string, prescription?: string): numb
   const sets = Number(prescription?.match(/^(\d+)/)?.[1]) || ex?.defaultSets || 3;
   const rest = Math.min(ex?.restSeconds ?? 75, 90);
   const perSide = prescription?.includes('each side') ? 1.6 : 1;
-  return sets * ((40 * perSide + rest) / 60) + 1;
+  const work = prescription?.includes('slow') ? 65 : 40;
+  return sets * ((work * perSide + rest) / 60) + 1;
 }
 
 export const WARM_UP_MINUTES = 5;
@@ -144,6 +145,29 @@ export const WARM_UP_MINUTES = 5;
 export function estimateWorkoutMinutes(exerciseIds: string[], prescriptions?: Record<string, string>): number {
   const total = WARM_UP_MINUTES + exerciseIds.reduce((sum, id) => sum + estimateExerciseMinutes(id, prescriptions?.[id]), 0);
   return Math.max(10, Math.round(total / 5) * 5);
+}
+
+/**
+ * Dumbbell weight (kg, per hand) at which normal strength rep ranges work for an intermediate
+ * lifter. Below it the load is "light": growth then comes from high reps taken close to
+ * failure with a slow lowering phase.
+ */
+export function lightLoadThresholdKg(id: string): number | null {
+  const ex = EXERCISES_DATABASE.find(e => e.id === id);
+  if (!ex || (ex.equipment !== 'dumbbell' && ex.equipment !== 'kettlebell')) return null;
+  if (/lateral|front_raise|face_pull|rear/.test(id)) return 4;
+  if (/curl|skull|tricep|kickback|side_bend/.test(id)) return 7.5;
+  return 12; // presses, rows, squats, deadlifts, cleans
+}
+
+/** Rep target for a given dumbbell weight on an exercise, or null when the weight is not light. */
+export function lightLoadReps(id: string, kg: number): { reps: string; note: string } | null {
+  const threshold = lightLoadThresholdKg(id);
+  if (!threshold || kg <= 0 || kg >= threshold) return null;
+  const veryLight = kg < threshold * 0.5;
+  return veryLight
+    ? { reps: '20–30', note: 'Very light for this move: slow 3 s down, 1 s squeeze at the top, last set to failure.' }
+    : { reps: '15–20', note: 'Light for this move: lower slowly (3 s) and stop 0–1 rep short of failure.' };
 }
 
 const EASY = new Set(['chest_incline_push_up']);
@@ -217,6 +241,8 @@ type FocusContext = {
   usage: Map<string, number>;
   maxMinutes?: number;
   dayNumber: number;
+  /** Heaviest dumbbell the person owns (per hand), when known. */
+  dumbbellMaxKg?: number;
 };
 
 const bumpSets = (prescription: string) => prescription.replace(/^(\d+)/, n => String(Math.max(Number(n), Math.min(4, Number(n) + 1))));
@@ -275,6 +301,12 @@ function buildDay(template: Template, variant: number, gear: GearId[], goal: Wei
     const role: Role = slot.role === 'focus' ? (COMPOUND_ROLES.find(r => ROLE_AREA[r] === slot.area && CANDIDATES[r].includes(id)) || 'biceps') : slot.role;
     let prescription = prescriptionFor(ex, role, goal, experience);
     if (slot.focus && !/s$|rounds/.test(prescription)) prescription = bumpSets(prescription);
+    // Light dumbbells: swap the rep range for one that still builds muscle with that weight.
+    const light = ctx?.dumbbellMaxKg ? lightLoadReps(id, ctx.dumbbellMaxKg) : null;
+    if (light && !/rounds/.test(prescription)) {
+      const side = prescription.includes('each side') ? ' each side' : '';
+      prescription = `${prescription.match(/^\d+/)?.[0] || '3'} × ${light.reps}${side} · slow`;
+    }
     picks.push({ id, ex, slot, prescription });
   });
 
@@ -342,6 +374,8 @@ export function buildWeeklyPlan(opts: {
   focus?: FocusArea[];
   /** Longest workout in minutes, warm-up included. */
   maxMinutes?: number;
+  /** Dumbbell sizes the person owns (kg per hand). */
+  dumbbellKg?: number[];
 }): WeeklyPlan {
   const chosen = opts.trainingDays && opts.trainingDays.length >= 2 ? [...new Set(opts.trainingDays)] : null;
   const days = Math.min(6, Math.max(2, chosen ? chosen.length : Math.round(opts.days)));
@@ -354,8 +388,11 @@ export function buildWeeklyPlan(opts: {
   trainingDays.forEach((dayIndex, i) => {
     layout[dayIndex] = sessions[i];
   });
+  const dumbbellMaxKg = opts.gear.includes('dumbbells') && opts.dumbbellKg?.length ? Math.max(...opts.dumbbellKg) : undefined;
   const ctx: FocusContext | undefined =
-    opts.focus?.length || opts.maxMinutes ? { focus: opts.focus || [], usage: new Map(), maxMinutes: opts.maxMinutes, dayNumber: 0 } : undefined;
+    opts.focus?.length || opts.maxMinutes || dumbbellMaxKg
+      ? { focus: opts.focus || [], usage: new Map(), maxMinutes: opts.maxMinutes, dayNumber: 0, dumbbellMaxKg }
+      : undefined;
   // Built in week order (Mon → Sun) so focus exercises rotate through the week as it is lived.
   const planDays: (PlannedDay | null)[] = Array(7).fill(null);
   WEEK_ORDER.forEach(dayIndex => {
@@ -377,6 +414,13 @@ export function buildWeeklyPlan(opts: {
   }
   if (opts.goal === 'weight_loss') notes.push('On rest days, walk 30–45 minutes (8–10k steps). The finisher at the end of each workout burns extra calories.');
   if (opts.goal === 'weight_gain' || opts.goal === 'muscle_gain') notes.push('Muscle grows on rest days: eat your calorie and protein target every day, and sleep 7–9 hours.');
+  if (dumbbellMaxKg && planDays.some(d => d?.exercises.some(e => e.prescription.includes('slow')))) {
+    notes.shift(); // the light-weight advice below replaces the usual "go heavier" rule
+    notes.unshift(
+      `Your dumbbells (${dumbbellMaxKg} kg) are light for some moves, so those use 15–30 reps instead. Light weights still build muscle if each set ends close to failure: lower for 3 seconds, squeeze 1 second at the top, and go until the form starts to break on the last set.`
+    );
+    notes.push('Progress each week by adding reps, slowing down, or pausing longer. Once you can do 30 clean reps, it is time for heavier dumbbells (adjustable ones are the best buy).');
+  }
   if (opts.focus?.length) {
     const names = opts.focus.map(f => FOCUS_OPTIONS.find(o => o.id === f)?.label || f).join(', ');
     notes.push(`Focus: ${names} get an extra set and show up on more days, rotating through every exercise you can do for them.`);
