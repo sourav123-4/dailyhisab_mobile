@@ -1,4 +1,4 @@
-import type { Difficulty, Exercise, GearId, MuscleGroup, TrainingLocation, WeightGoal, WorkoutSplitDay } from '../types/fitness';
+import type { Difficulty, Exercise, FocusArea, GearId, MuscleGroup, TrainingLocation, WeightGoal, WorkoutSplitDay } from '../types/fitness';
 import { EXERCISES_DATABASE } from '../data/exercisesData';
 
 /**
@@ -91,6 +91,61 @@ const CANDIDATES: Record<Role, string[]> = {
   finisher: ['fullbody_dumbbell_clean_press', 'fullbody_burpee'],
 };
 
+export const FOCUS_OPTIONS: { id: FocusArea; label: string; emoji: string }[] = [
+  { id: 'biceps', label: 'Biceps', emoji: '💪' },
+  { id: 'triceps', label: 'Triceps', emoji: '🦾' },
+  { id: 'shoulders', label: 'Shoulders', emoji: '🏔️' },
+  { id: 'back', label: 'Back', emoji: '🦅' },
+  { id: 'chest', label: 'Chest', emoji: '🛡️' },
+  { id: 'legs', label: 'Legs', emoji: '🦵' },
+  { id: 'abs', label: 'Abs', emoji: '🔥' },
+];
+
+export const SESSION_OPTIONS = [30, 40, 45, 60, 75] as const;
+
+/** Every exercise in the library for each focus area, strongest first. */
+const FOCUS_POOLS: Record<FocusArea, string[]> = {
+  biceps: ['arms_dumbbell_hammer_curl', 'arms_barbell_curl', 'arms_cable_hammer_curl', 'arms_incline_dumbbell_curl'],
+  triceps: ['arms_skullcrushers', 'arms_cable_tricep_pushdown', 'arms_overhead_tricep_extension', 'arms_chair_dip'],
+  shoulders: ['shoulders_barbell_overhead_press', 'shoulders_arnold_press', 'shoulders_dumbbell_lateral_raise', 'shoulders_face_pulls', 'shoulders_front_raise', 'shoulders_pike_push_up'],
+  // Upper-back pulls only; hinges (deadlifts, back extensions) belong to leg days.
+  back: ['back_bent_over_row', 'back_lat_pulldown', 'back_chair_inverted_row', 'back_superman_row', 'shoulders_face_pulls'],
+  chest: ['chest_barbell_bench_press', 'chest_incline_dumbbell_press', 'chest_cable_crossover_fly', 'chest_push_up', 'chest_decline_push_up', 'chest_incline_push_up'],
+  legs: ['legs_barbell_squat', 'legs_romanian_deadlift', 'legs_reverse_lunge', 'legs_hip_thrust', 'legs_step_up', 'legs_leg_extension', 'legs_bodyweight_squat', 'legs_single_leg_deadlift'],
+  abs: ['abs_hanging_leg_raise', 'abs_cable_woodchopper', 'abs_plank_hold', 'abs_straight_arm_crunch', 'abs_dumbbell_side_bend'],
+};
+
+const ROLE_AREA: Partial<Record<Role, FocusArea>> = {
+  chest_press: 'chest', chest_second: 'chest',
+  shoulder_press: 'shoulders', shoulder_side: 'shoulders', rear_delt: 'shoulders',
+  vertical_pull: 'back', row: 'back',
+  biceps: 'biceps', biceps2: 'biceps', triceps: 'triceps', triceps2: 'triceps',
+  quads: 'legs', hinge: 'legs', glutes: 'legs', single_leg: 'legs', calves: 'legs',
+  core: 'abs', plank: 'abs',
+};
+
+/** Which workout groups each focus area belongs to (arms days cover biceps and triceps). */
+const AREA_GROUP: Record<FocusArea, MuscleGroup> = {
+  biceps: 'arms', triceps: 'arms', shoulders: 'shoulders', back: 'back', chest: 'chest', legs: 'legs', abs: 'abs',
+};
+
+/** Rough minutes for one exercise: each set ~40 s of work plus the rest, and a minute to set up. */
+export function estimateExerciseMinutes(id: string, prescription?: string): number {
+  const ex = EXERCISES_DATABASE.find(e => e.id === id);
+  const sets = Number(prescription?.match(/^(\d+)/)?.[1]) || ex?.defaultSets || 3;
+  const rest = Math.min(ex?.restSeconds ?? 75, 90);
+  const perSide = prescription?.includes('each side') ? 1.6 : 1;
+  return sets * ((40 * perSide + rest) / 60) + 1;
+}
+
+export const WARM_UP_MINUTES = 5;
+
+/** Estimated length of a whole workout, warm-up included, rounded to 5 minutes. */
+export function estimateWorkoutMinutes(exerciseIds: string[], prescriptions?: Record<string, string>): number {
+  const total = WARM_UP_MINUTES + exerciseIds.reduce((sum, id) => sum + estimateExerciseMinutes(id, prescriptions?.[id]), 0);
+  return Math.max(10, Math.round(total / 5) * 5);
+}
+
 const EASY = new Set(['chest_incline_push_up']);
 const isLoaded = (id: string) => EXERCISES_DATABASE.find(e => e.id === id)?.equipment !== 'bodyweight';
 const difficultyOf = (id: string) => EXERCISES_DATABASE.find(e => e.id === id)?.difficulty;
@@ -156,12 +211,46 @@ export type PlannedExercise = { id: string; name: string; prescription: string; 
 export type PlannedDay = { title: string; muscles: MuscleGroup[]; exercises: PlannedExercise[] };
 export type WeeklyPlan = { name: string; days: (PlannedDay | null)[]; notes: string[] };
 
-function buildDay(template: Template, variant: number, gear: GearId[], goal: WeightGoal, experience: Difficulty): PlannedDay {
+type FocusContext = {
+  focus: FocusArea[];
+  /** How often each exercise has been used this week, so focus slots rotate through the whole pool. */
+  usage: Map<string, number>;
+  maxMinutes?: number;
+  dayNumber: number;
+};
+
+const bumpSets = (prescription: string) => prescription.replace(/^(\d+)/, n => String(Math.max(Number(n), Math.min(4, Number(n) + 1))));
+const dropSet = (prescription: string) => prescription.replace(/^(\d+)/, n => String(Math.max(3, Number(n) - 1)));
+
+function buildDay(template: Template, variant: number, gear: GearId[], goal: WeightGoal, experience: Difficulty, ctx?: FocusContext): PlannedDay {
   const used = new Set<string>();
-  const exercises: PlannedExercise[] = [];
-  const roles: Role[] = goal === 'weight_loss' ? [...template.roles, 'finisher'] : template.roles;
-  roles.forEach(role => {
-    let options = CANDIDATES[role].filter(id => !used.has(id) && canDoExercise(id, gear));
+  type Slot = { role: Role | 'focus'; area?: FocusArea; focus: boolean };
+  const baseRoles: Role[] = goal === 'weight_loss' ? [...template.roles, 'finisher'] : template.roles;
+  const slots: Slot[] = baseRoles.map(role => ({ role, area: ROLE_AREA[role], focus: !!ctx && !!ROLE_AREA[role] && ctx.focus.includes(ROLE_AREA[role]!) }));
+
+  // Focus areas get extra work: two slots on days that train that group, one on other days
+  // (rotating, at most two extra areas on days for other muscles).
+  if (ctx?.focus.length) {
+    const offDay: FocusArea[] = [];
+    ctx.focus.forEach(area => {
+      const covered = template.muscles.includes(AREA_GROUP[area]);
+      const have = slots.filter(sl => sl.area === area).length;
+      const want = covered ? 2 : 1;
+      if (covered) {
+        for (let i = have; i < want; i++) slots.push({ role: 'focus', area, focus: true });
+      } else if (have < want) {
+        offDay.push(area);
+      }
+    });
+    const rotated = offDay.map((_, i) => offDay[(i + ctx.dayNumber) % offDay.length]).slice(0, 2);
+    rotated.forEach(area => slots.push({ role: 'focus', area, focus: true }));
+  }
+
+  type Pick = { id: string; ex: Exercise; slot: Slot; prescription: string };
+  const picks: Pick[] = [];
+  slots.forEach(slot => {
+    const pool = slot.role === 'focus' ? FOCUS_POOLS[slot.area!] : slot.focus ? [...new Set([...CANDIDATES[slot.role as Role], ...FOCUS_POOLS[slot.area!]])] : CANDIDATES[slot.role as Role];
+    let options = pool.filter(id => !used.has(id) && canDoExercise(id, gear));
     // Beginner-only regressions are skipped for experienced lifters when there is anything else.
     if (experience !== 'beginner' && options.some(id => !EASY.has(id))) options = options.filter(id => !EASY.has(id));
     // Beginners get beginner-level bodyweight moves when there is one; harder ones only as a last resort.
@@ -170,16 +259,63 @@ function buildDay(template: Template, variant: number, gear: GearId[], goal: Wei
       if (gentle.length) options = gentle;
     }
     if (!options.length) return;
-    // B days swap in a different exercise only of the same kind (loaded vs bodyweight), never a weaker one.
-    const sameTier = options.filter(id => isLoaded(id) === isLoaded(options[0]));
-    const id = variant > 0 && sameTier.length > 1 ? sameTier[Math.min(variant, sameTier.length - 1)] : options[0];
+    let id: string;
+    if (slot.focus && ctx) {
+      // Focus slots take the exercise used least so far this week, so every one of them gets used.
+      const loadedFirst = options.some(isLoaded) ? options.filter(isLoaded).concat(options.filter(o => !isLoaded(o))) : options;
+      id = [...loadedFirst].sort((x, y) => (ctx.usage.get(x) || 0) - (ctx.usage.get(y) || 0))[0];
+    } else {
+      // B days swap in a different exercise only of the same kind (loaded vs bodyweight), never a weaker one.
+      const sameTier = options.filter(o => isLoaded(o) === isLoaded(options[0]));
+      id = variant > 0 && sameTier.length > 1 ? sameTier[Math.min(variant, sameTier.length - 1)] : options[0];
+    }
     const ex = EXERCISES_DATABASE.find(e => e.id === id);
     if (!ex) return;
     used.add(id);
-    exercises.push({ id, name: ex.name, muscleGroup: ex.muscleGroup, prescription: prescriptionFor(ex, role, goal, experience) });
+    const role: Role = slot.role === 'focus' ? (COMPOUND_ROLES.find(r => ROLE_AREA[r] === slot.area && CANDIDATES[r].includes(id)) || 'biceps') : slot.role;
+    let prescription = prescriptionFor(ex, role, goal, experience);
+    if (slot.focus && !/s$|rounds/.test(prescription)) prescription = bumpSets(prescription);
+    picks.push({ id, ex, slot, prescription });
   });
+
+  // Fit the time limit. Order of cuts: optional non-focus exercises, then extra focus exercises
+  // (keeping one per focus area), then sets (never below 3), then whatever is last.
+  if (ctx?.maxMinutes) {
+    const limit = ctx.maxMinutes;
+    const minutes = () => WARM_UP_MINUTES + picks.reduce((sum, p) => sum + estimateExerciseMinutes(p.id, p.prescription), 0);
+    // The day's first two template exercises are its main lifts.
+    const main = new Set(picks.filter(p => p.slot.role !== 'focus').slice(0, 2));
+    const removeWhere = (match: (p: Pick) => boolean, rank: (p: Pick) => number) => {
+      while (minutes() > limit && picks.length > 3) {
+        const options = picks.filter(match);
+        if (!options.length) return;
+        const victim = options.reduce((min, p) => (rank(p) <= rank(min) ? p : min));
+        picks.splice(picks.indexOf(victim), 1);
+      }
+    };
+    const rank = (p: Pick) => (COMPOUND_ROLES.includes(p.slot.role as Role) ? 10 : 0) - (p.slot.role === 'finisher' || p.slot.role === 'calves' ? 5 : 0);
+    removeWhere(p => !p.slot.focus && !main.has(p), rank);
+    removeWhere(p => p.slot.role === 'focus' && picks.filter(q => q.slot.area === p.slot.area).length > 1, p => -picks.indexOf(p));
+    for (const p of [...picks].reverse()) {
+      if (minutes() <= limit) break;
+      p.prescription = dropSet(p.prescription);
+    }
+    removeWhere(p => !p.slot.focus, rank);
+    // Last resort: take from the muscle with the most exercises, keeping each focus area's only one.
+    while (minutes() > limit && picks.length > 3) {
+      const areaCount = (p: Pick) => picks.filter(q => (q.slot.area || q.id) === (p.slot.area || p.id)).length;
+      const removable = picks.filter(p => !p.slot.focus || areaCount(p) > 1);
+      if (!removable.length) break;
+      const victim = removable.reduce((max, p) => (areaCount(p) > areaCount(max) || (areaCount(p) === areaCount(max) && picks.indexOf(p) > picks.indexOf(max)) ? p : max));
+      picks.splice(picks.indexOf(victim), 1);
+    }
+  }
+
+  picks.forEach(p => ctx?.usage.set(p.id, (ctx.usage.get(p.id) || 0) + 1));
+  const exercises = picks.map(p => ({ id: p.id, name: p.ex.name, muscleGroup: p.ex.muscleGroup, prescription: p.prescription }));
   const title = variant > 0 ? template.altTitle : template.title;
-  return { title, muscles: template.muscles, exercises };
+  const muscles = [...new Set([...template.muscles, ...picks.filter(p => p.slot.role === 'focus').map(p => p.ex.muscleGroup)])];
+  return { title, muscles, exercises };
 }
 
 /** Monday-first order, so a week reads Mon → Sun (dayIndex 0 = Sunday). */
@@ -202,6 +338,10 @@ export function buildWeeklyPlan(opts: {
   experience: Difficulty;
   location?: TrainingLocation;
   trainingDays?: number[];
+  /** Muscles to train more (extra exercises and sets, rotating through every exercise for them). */
+  focus?: FocusArea[];
+  /** Longest workout in minutes, warm-up included. */
+  maxMinutes?: number;
 }): WeeklyPlan {
   const chosen = opts.trainingDays && opts.trainingDays.length >= 2 ? [...new Set(opts.trainingDays)] : null;
   const days = Math.min(6, Math.max(2, chosen ? chosen.length : Math.round(opts.days)));
@@ -214,7 +354,16 @@ export function buildWeeklyPlan(opts: {
   trainingDays.forEach((dayIndex, i) => {
     layout[dayIndex] = sessions[i];
   });
-  const planDays = layout.map(slot => (slot ? buildDay(T[slot[0]], slot[1], opts.gear, opts.goal, opts.experience) : null));
+  const ctx: FocusContext | undefined =
+    opts.focus?.length || opts.maxMinutes ? { focus: opts.focus || [], usage: new Map(), maxMinutes: opts.maxMinutes, dayNumber: 0 } : undefined;
+  // Built in week order (Mon → Sun) so focus exercises rotate through the week as it is lived.
+  const planDays: (PlannedDay | null)[] = Array(7).fill(null);
+  WEEK_ORDER.forEach(dayIndex => {
+    const slot = layout[dayIndex];
+    if (!slot) return;
+    if (ctx) ctx.dayNumber += 1;
+    planDays[dayIndex] = buildDay(T[slot[0]], slot[1], opts.gear, opts.goal, opts.experience, ctx);
+  });
 
   const notes: string[] = [];
   const loaded = opts.gear.some(g => g === 'dumbbells' || g === 'barbell' || g === 'kettlebell' || g === 'cable' || g === 'machines');
@@ -228,6 +377,11 @@ export function buildWeeklyPlan(opts: {
   }
   if (opts.goal === 'weight_loss') notes.push('On rest days, walk 30–45 minutes (8–10k steps). The finisher at the end of each workout burns extra calories.');
   if (opts.goal === 'weight_gain' || opts.goal === 'muscle_gain') notes.push('Muscle grows on rest days: eat your calorie and protein target every day, and sleep 7–9 hours.');
+  if (opts.focus?.length) {
+    const names = opts.focus.map(f => FOCUS_OPTIONS.find(o => o.id === f)?.label || f).join(', ');
+    notes.push(`Focus: ${names} get an extra set and show up on more days, rotating through every exercise you can do for them.`);
+  }
+  if (opts.maxMinutes) notes.push(`Each workout is built to fit about ${opts.maxMinutes} minutes, warm-up included. Keep rests to 60–90 s to stay on time.`);
   notes.push('Warm up 5 minutes before every session: brisk walk or jumping jacks, then one light set of the first exercise.');
 
   return { name: SPLIT_NAMES[days], days: planDays, notes };

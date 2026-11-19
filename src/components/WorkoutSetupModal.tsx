@@ -5,7 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useAppTheme } from '../theme/appTheme';
 import { useFitnessApp } from '../navigation/FitnessAppContext';
-import { Difficulty, GearId, TrainingLocation, WeightGoal } from '../types/fitness';
+import { Difficulty, FocusArea, GearId, TrainingLocation, WeightGoal } from '../types/fitness';
 import { EXERCISES_DATABASE, MUSCLE_GROUPS_META } from '../data/exercisesData';
 import {
   ALL_GEAR,
@@ -17,6 +17,9 @@ import {
   planToSplit,
   recommendedDays,
   defaultTrainingDays,
+  estimateWorkoutMinutes,
+  FOCUS_OPTIONS,
+  SESSION_OPTIONS,
 } from '../utils/workoutPlanner';
 import { dailyTargetsForGoal } from '../utils/musclePlan';
 import { EquipmentScanUnavailableError, scanEquipmentPhoto } from '../services/equipmentScanService';
@@ -66,6 +69,9 @@ export function WorkoutSetupModal({ visible, onClose }: { visible: boolean; onCl
   const days = trainingDays.length;
   const [goal, setGoal] = useState<WeightGoal>(profile.fitnessGoal);
   const [level, setLevel] = useState<Difficulty>(profile.experience);
+  const [focus, setFocus] = useState<FocusArea[]>(profile.focusAreas || []);
+  // 0 = no time limit.
+  const [sessionMinutes, setSessionMinutes] = useState<number>(profile.sessionMinutes || 0);
   const [scanning, setScanning] = useState(false);
   const [found, setFound] = useState<string[]>([]);
   const [openDay, setOpenDay] = useState<number | null>(null);
@@ -81,14 +87,16 @@ export function WorkoutSetupModal({ visible, onClose }: { visible: boolean; onCl
     setTrainingDays(savedDays());
     setGoal(profile.fitnessGoal);
     setLevel(profile.experience);
+    setFocus(profile.focusAreas || []);
+    setSessionMinutes(profile.sessionMinutes || 0);
     setFound([]);
     setOpenDay(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
   const plan = useMemo(
-    () => buildWeeklyPlan({ gear, days, goal, experience: level, location, trainingDays }),
-    [gear, days, goal, level, location, trainingDays]
+    () => buildWeeklyPlan({ gear, days, goal, experience: level, location, trainingDays, focus, maxMinutes: sessionMinutes || undefined }),
+    [gear, days, goal, level, location, trainingDays, focus, sessionMinutes]
   );
 
   const toggleTrainingDay = (dayIndex: number) => {
@@ -176,6 +184,8 @@ export function WorkoutSetupModal({ visible, onClose }: { visible: boolean; onCl
             ...(gear.includes('dumbbells') ? { dumbbellWeightsKg: [...dumbbellKg].sort((a, b) => a - b) } : {}),
             trainingDaysPerWeek: days,
             trainingDayIndexes: trainingDays,
+            focusAreas: focus,
+            sessionMinutes: sessionMinutes || undefined,
             fitnessGoal: goal,
             experience: level,
             targetCalories: targets.calories,
@@ -359,6 +369,48 @@ export function WorkoutSetupModal({ visible, onClose }: { visible: boolean; onCl
                 ))}
               </View>
 
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>Time per workout</Text>
+              <Text style={[styles.optionText, { color: theme.muted, marginBottom: 10 }]}>
+                Each workout is built to fit, warm-up included. Less important exercises are left out first.
+              </Text>
+              <View style={styles.wrapChips}>
+                {[...SESSION_OPTIONS, 0].map(min => {
+                  const on = sessionMinutes === min;
+                  return (
+                    <TouchableOpacity
+                      key={min}
+                      onPress={() => setSessionMinutes(min)}
+                      activeOpacity={0.8}
+                      style={[styles.pickChip, { borderColor: on ? theme.primary : theme.borderSoft, backgroundColor: on ? theme.primary : theme.surface }]}
+                    >
+                      <Text style={[styles.pickChipText, { color: on ? '#ffffff' : theme.text }]}>{min ? `${min} min` : 'No limit'}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>Focus muscles</Text>
+              <Text style={[styles.optionText, { color: theme.muted, marginBottom: 10 }]}>
+                Pick the muscles you want to grow most. They get extra sets and come up on more days, rotating through every exercise you can do for them.
+              </Text>
+              <View style={styles.wrapChips}>
+                {FOCUS_OPTIONS.map(f => {
+                  const on = focus.includes(f.id);
+                  return (
+                    <TouchableOpacity
+                      key={f.id}
+                      onPress={() => setFocus(prev => (on ? prev.filter(x => x !== f.id) : [...prev, f.id]))}
+                      activeOpacity={0.8}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: on }}
+                      style={[styles.pickChip, { borderColor: on ? theme.primary : theme.borderSoft, backgroundColor: on ? theme.primary : theme.surface }]}
+                    >
+                      <Text style={[styles.pickChipText, { color: on ? '#ffffff' : theme.text }]}>{f.emoji} {f.label}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
               <Text style={[styles.sectionTitle, { color: theme.text }]}>Your goal</Text>
               {GOALS.map(g => (
                 <TouchableOpacity key={g.id} onPress={() => setGoal(g.id)} activeOpacity={0.8} style={[card, styles.optionRow, goal === g.id && selectedStyle]}>
@@ -410,7 +462,7 @@ export function WorkoutSetupModal({ visible, onClose }: { visible: boolean; onCl
                         <Text style={[styles.gearTitle, { color: day ? theme.text : theme.subtle }]}>{day ? day.title : 'Rest & recovery'}</Text>
                         <Text style={[styles.optionText, { color: theme.subtle }]}>
                           {day
-                            ? `${day.exercises.length} exercises · ~${Math.max(25, day.exercises.length * 8)} min`
+                            ? `${day.exercises.length} exercises · ~${estimateWorkoutMinutes(day.exercises.map(e => e.id), Object.fromEntries(day.exercises.map(e => [e.id, e.prescription])))} min`
                             : goal === 'weight_loss'
                               ? 'Walk 30–45 min, stretch'
                               : 'Light walk and stretching'}
@@ -504,6 +556,9 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 16, fontWeight: '900', marginTop: 16, marginBottom: 8 },
   countNote: { fontSize: 12, textAlign: 'center', marginTop: 4 },
   chipRow: { flexDirection: 'row', gap: 10 },
+  wrapChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  pickChip: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
+  pickChipText: { fontSize: 13.5, fontWeight: '800' },
   weekRow: { flexDirection: 'row', gap: 6 },
   weekDay: { flex: 1, borderWidth: 1.5, borderRadius: 12, paddingVertical: 10, alignItems: 'center' },
   weekDayName: { fontSize: 13, fontWeight: '900' },

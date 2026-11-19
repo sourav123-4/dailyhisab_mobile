@@ -8,7 +8,7 @@ import { VoiceWorkoutModal } from '../components/VoiceWorkoutModal';
 import { FoodScannerModal } from '../components/FoodScannerModal';
 import { MuscleGainPlanModal } from '../components/MuscleGainPlanModal';
 import { WorkoutSetupModal } from '../components/WorkoutSetupModal';
-import { describeSetup } from '../utils/workoutPlanner';
+import { describeSetup, estimateWorkoutMinutes } from '../utils/workoutPlanner';
 import { BodyStatsCard } from '../components/BodyStatsCard';
 import { NutritionInsightCard } from '../components/NutritionInsightCard';
 import { TrainingInsightCard } from '../components/TrainingInsightCard';
@@ -101,7 +101,7 @@ export const TodayWorkoutScreen = ({ navigation }: any) => {
   const trainedToday = weekStats.trainedDates.has(todayISO);
 
   const waterToday = profile.waterLogDate === todayISO ? profile.todayWaterMl : 0;
-  const estMinutes = Math.max(20, scheduledExercises.length * 8);
+  const estMinutes = estimateWorkoutMinutes(selectedDay.exerciseIds, selectedDay.prescriptions);
 
   const handleStartWorkout = () => {
     if (!activeWorkout) startWorkout(selectedDay.splitTitle, selectedDay.exerciseIds, selectedDay.targetMuscles, selectedDay.prescriptions);

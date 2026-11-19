@@ -7,6 +7,7 @@ export type Difficulty = 'beginner' | 'intermediate' | 'advanced';
 export type WeightGoal = 'weight_loss' | 'weight_gain' | 'muscle_gain' | 'maintenance';
 
 /** Equipment a person can train with, beyond their own body weight (always available). */
+export type FocusArea = 'biceps' | 'triceps' | 'shoulders' | 'back' | 'chest' | 'legs' | 'abs';
 export type GearId = 'dumbbells' | 'barbell' | 'bench' | 'pullup_bar' | 'dip_station' | 'cable' | 'machines' | 'kettlebell';
 
 export type TrainingLocation = 'home' | 'gym' | 'other';
@@ -154,6 +155,10 @@ export interface UserProfile {
   planStartDate?: string;
   /** Weights (kg) of the dumbbells the person owns, one entry per size, e.g. [2.5, 5]. */
   dumbbellWeightsKg?: number[];
+  /** Muscles the plan should train more often and with more sets. */
+  focusAreas?: FocusArea[];
+  /** Longest workout the person has time for, in minutes (warm-up included). */
+  sessionMinutes?: number;
   gear?: GearId[];
   trainingDaysPerWeek?: number;
   /** Weekdays the person trains (0 = Sunday); the others are rest days. */
