@@ -10,6 +10,7 @@ import { MUSCLE_GROUPS_META } from '../data/exercisesData';
 import { ExerciseThumb } from './ExerciseThumb';
 import { useAppTheme } from '../theme/appTheme';
 import { EXERCISE_VIDEO_LOOKUP } from '../data/exerciseVideoLookup';
+import { photoDemoFrames } from '../data/exercisePhotoDemos';
 
 interface ExerciseVisualCardProps {
   exercise: Exercise;
@@ -49,7 +50,7 @@ export const ExerciseVisualCard: React.FC<ExerciseVisualCardProps> = ({
         <View style={styles.thumbWrap}>
           <ExerciseThumb exercise={exercise} width={76} height={84} />
 
-          {EXERCISE_VIDEO_LOOKUP[exercise.id] ? (
+          {EXERCISE_VIDEO_LOOKUP[exercise.id] || photoDemoFrames(exercise.id) ? (
             <View style={styles.playOverlayBadge}>
               <View style={[styles.liveDot, { backgroundColor: theme.primary }]} />
               <Text style={styles.playOverlayText}>DEMO</Text>

@@ -4,10 +4,11 @@ import { Exercise } from '../types/fitness';
 import { useAppTheme } from '../theme/appTheme';
 import { EXERCISE_VIDEO_LOOKUP } from '../data/exerciseVideoLookup';
 import { fetchExerciseMedia } from '../services/aiProxy';
+import { photoDemoFrames } from '../data/exercisePhotoDemos';
 import { MuscleBodyThumb, muscleTargetsFor } from './MuscleBodyMap';
 
 /**
- * Picture of an exercise: the ExerciseDB still (signed in), else the bundled thumbnail, else a
+ * Picture of an exercise: the ExerciseDB still (signed in), else its demo photo, else the bundled thumbnail, else a
  * body map with the worked muscles highlighted. Used wherever an exercise is listed.
  */
 export function ExerciseThumb({ exercise, width, height }: { exercise: Exercise; width: number; height: number }) {
@@ -31,7 +32,7 @@ export function ExerciseThumb({ exercise, width, height }: { exercise: Exercise;
     };
   }, [exercise.id]);
 
-  const uri = !failed ? remote || exercise.thumbnailUrl || null : null;
+  const uri = !failed ? remote || photoDemoFrames(exercise.id)?.[1] || exercise.thumbnailUrl || null : null;
 
   return (
     <View style={[styles.box, { width, height, backgroundColor: theme.dark ? theme.surfaceAlt : '#ffffff', borderColor: theme.borderSoft }]}>

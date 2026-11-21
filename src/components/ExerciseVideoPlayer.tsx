@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Image, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Animated, Image, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Exercise } from '../types/fitness';
 import { useAppTheme } from '../theme/appTheme';
@@ -7,6 +7,7 @@ import { EXERCISE_VIDEO_LOOKUP } from '../data/exerciseVideoLookup';
 import { EXERCISE_YOUTUBE_IDS } from '../data/exerciseVideoSources';
 import { EXERCISE_3D_VIDEOS, MUSCLE_ANATOMY_IMAGES } from '../data/exercisesData';
 import { fetchExerciseVideoUrl } from '../services/aiProxy';
+import { photoDemoFrames } from '../data/exercisePhotoDemos';
 import { MuscleBodyThumb, muscleTargetsFor } from './MuscleBodyMap';
 
 const SPEEDS = [0.5, 1] as const;
@@ -15,7 +16,8 @@ type Source = 'pending' | 'exercisedb' | 'none';
 
 /**
  * Demo for one exercise: the ExerciseDB anatomy video, fetched fresh each time as the plan
- * requires. Without one (offline or signed out) it shows the muscle picture and a retry button.
+ * requires. Without a video (none exists, signed out, or it fails) it loops the start and finish
+ * photos instead; only with neither does it show the muscle picture and a retry button.
  */
 export function ExerciseVideoPlayer({ exercise, compact = false }: { exercise: Exercise; compact?: boolean }) {
   const theme = useAppTheme();
@@ -34,6 +36,12 @@ export function ExerciseVideoPlayer({ exercise, compact = false }: { exercise: E
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
   const [attempt, setAttempt] = useState(0);
   const targets = useMemo(() => muscleTargetsFor(exercise), [exercise]);
+  const photos = useMemo(() => photoDemoFrames(exercise.id), [exercise.id]);
+  const [photoFailed, setPhotoFailed] = useState(false);
+  const [photoPlaying, setPhotoPlaying] = useState(true);
+  const [photoFrame, setPhotoFrame] = useState(0);
+  const [loadedPhoto, setLoadedPhoto] = useState<string | null>(null);
+  const [fade] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     let cancelled = false;
@@ -69,11 +77,29 @@ export function ExerciseVideoPlayer({ exercise, compact = false }: { exercise: E
 
   const retry = () => {
     setSource('pending');
+    setPhotoFailed(false);
     setAttempt(n => n + 1);
   };
 
   const hasVideo = source === 'exercisedb' && !failed;
-  const togglePlay = () => (player.playing ? player.pause() : player.play());
+  const showPhotos = !hasVideo && source !== 'pending' && !!photos && !photoFailed;
+
+  // Photo demo: cross-fade between the start and finish photos, slower on "Slow".
+  useEffect(() => {
+    if (!showPhotos || !photoPlaying) return;
+    const timer = setInterval(() => setPhotoFrame(f => 1 - f), speed === 1 ? 1200 : 2200);
+    return () => clearInterval(timer);
+  }, [showPhotos, photoPlaying, speed]);
+  useEffect(() => {
+    Animated.timing(fade, { toValue: photoFrame, duration: speed === 1 ? 350 : 700, useNativeDriver: true }).start();
+  }, [photoFrame, speed, fade]);
+
+  const playingNow = showPhotos ? photoPlaying : playing;
+  const togglePlay = () => {
+    if (showPhotos) setPhotoPlaying(p => !p);
+    else if (player.playing) player.pause();
+    else player.play();
+  };
   const changeSpeed = (next: (typeof SPEEDS)[number]) => {
     player.playbackRate = next;
     setSpeed(next);
@@ -81,8 +107,25 @@ export function ExerciseVideoPlayer({ exercise, compact = false }: { exercise: E
 
   return (
     <View style={[styles.card, { backgroundColor: theme.surfaceAlt, borderColor: theme.borderSoft }]}>
-      <View style={[styles.stage, compact && styles.stageCompact, hasVideo && styles.stageWide]}>
-        {still && !hasVideo ? <Image source={still} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
+      <View style={[styles.stage, compact && styles.stageCompact, hasVideo && styles.stageWide, showPhotos && styles.stagePhoto]}>
+        {still && !hasVideo && !showPhotos ? <Image source={still} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
+        {showPhotos && photos ? (
+          <>
+            <Image
+              source={{ uri: photos[0] }}
+              style={StyleSheet.absoluteFill}
+              resizeMode="contain"
+              onLoad={() => setLoadedPhoto(photos[0])}
+              onError={() => setPhotoFailed(true)}
+            />
+            <Animated.Image
+              source={{ uri: photos[1] }}
+              style={[StyleSheet.absoluteFill, { opacity: fade }]}
+              resizeMode="contain"
+              onError={() => setPhotoFailed(true)}
+            />
+          </>
+        ) : null}
         {hasVideo ? (
           <VideoView
             player={player}
@@ -94,7 +137,31 @@ export function ExerciseVideoPlayer({ exercise, compact = false }: { exercise: E
           />
         ) : null}
 
-        {source === 'pending' || hasVideo ? (
+        {showPhotos ? (
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={togglePlay}
+            accessibilityRole="button"
+            accessibilityLabel={photoPlaying ? 'Pause demo' : 'Play demo'}
+          >
+            {loadedPhoto !== photos?.[0] ? (
+              <View style={styles.pausedOverlay}>
+                <ActivityIndicator color="#ffffff" size="large" />
+              </View>
+            ) : !photoPlaying ? (
+              <View style={styles.pausedOverlay}>
+                <View style={styles.bigPlay}>
+                  <Text style={styles.bigPlayIcon}>▶</Text>
+                </View>
+              </View>
+            ) : null}
+            <View style={[styles.legend, styles.legendBottom]} pointerEvents="none">
+              <View style={styles.legendDot} />
+              <Text style={styles.legendText}>Photo demo · follow the steps below</Text>
+            </View>
+          </TouchableOpacity>
+        ) : source === 'pending' || hasVideo ? (
           <TouchableOpacity
             style={StyleSheet.absoluteFill}
             activeOpacity={1}
@@ -116,7 +183,9 @@ export function ExerciseVideoPlayer({ exercise, compact = false }: { exercise: E
           </TouchableOpacity>
         ) : (
           <TouchableOpacity style={styles.offlineOverlay} onPress={retry} activeOpacity={0.85} accessibilityRole="button">
-            <Text style={styles.offlineText}>Go online and sign in to play the demo</Text>
+            <Text style={styles.offlineText}>
+              {lookup || photos ? 'Could not load the demo. Check your internet and sign in, then tap Retry.' : 'No demo for this one yet. Follow the steps below.'}
+            </Text>
             <View style={[styles.retryBtn, { backgroundColor: theme.primary }]}>
               <Text style={styles.retryText}>Retry</Text>
             </View>
@@ -138,14 +207,14 @@ export function ExerciseVideoPlayer({ exercise, compact = false }: { exercise: E
       </View>
 
       <View style={styles.controls}>
-        {hasVideo ? (
+        {hasVideo || showPhotos ? (
           <>
             <TouchableOpacity
               onPress={togglePlay}
               style={[styles.controlBtn, { backgroundColor: theme.primary }]}
               activeOpacity={0.8}
             >
-              <Text style={[styles.controlBtnText, { color: theme.primaryText }]}>{playing ? '❚❚  Pause' : '▶  Play'}</Text>
+              <Text style={[styles.controlBtnText, { color: theme.primaryText }]}>{playingNow ? '❚❚  Pause' : '▶  Play'}</Text>
             </TouchableOpacity>
             <View style={[styles.speedGroup, { backgroundColor: theme.surface, borderColor: theme.borderSoft }]}>
               {SPEEDS.map(s => (
@@ -198,6 +267,10 @@ const styles = StyleSheet.create({
   },
   hidden: {
     opacity: 0,
+  },
+  stagePhoto: {
+    aspectRatio: 3 / 2,
+    backgroundColor: '#ffffff',
   },
   stageWide: {
     aspectRatio: 16 / 9,
