@@ -8,16 +8,17 @@ import { EXERCISE_YOUTUBE_IDS } from '../data/exerciseVideoSources';
 import { EXERCISE_3D_VIDEOS, MUSCLE_ANATOMY_IMAGES } from '../data/exercisesData';
 import { fetchExerciseVideoUrl } from '../services/aiProxy';
 import { photoDemoFrames } from '../data/exercisePhotoDemos';
+import { LOCAL_VIDEO_CREDIT, localDemoVideo } from '../data/exerciseLocalVideos';
 import { MuscleBodyThumb, muscleTargetsFor } from './MuscleBodyMap';
 
 const SPEEDS = [0.5, 1] as const;
 
-type Source = 'pending' | 'exercisedb' | 'none';
+type Source = 'pending' | 'exercisedb' | 'local' | 'none';
 
 /**
  * Demo for one exercise: the ExerciseDB anatomy video, fetched fresh each time as the plan
- * requires. Without a video (none exists, signed out, or it fails) it loops the start and finish
- * photos instead; only with neither does it show the muscle picture and a retry button.
+ * requires, else a short clip built into the app. Without either (none exists, signed out, or it
+ * fails) it loops the start and finish photos; only with nothing does it show a retry button.
  */
 export function ExerciseVideoPlayer({ exercise, compact = false }: { exercise: Exercise; compact?: boolean }) {
   const theme = useAppTheme();
@@ -47,12 +48,13 @@ export function ExerciseVideoPlayer({ exercise, compact = false }: { exercise: E
     let cancelled = false;
     const load = async () => {
       const remote = lookup ? await fetchExerciseVideoUrl(lookup) : null;
+      const local = remote ? null : localDemoVideo(exercise.id);
       if (cancelled) return;
       setReady(false);
       setFailed(false);
-      setSource(remote ? 'exercisedb' : 'none');
-      if (!remote) return;
-      await player.replaceAsync({ uri: remote });
+      setSource(remote ? 'exercisedb' : local ? 'local' : 'none');
+      if (!remote && !local) return;
+      await player.replaceAsync(remote ? { uri: remote } : local);
       if (!cancelled) player.play();
     };
     load().catch(() => !cancelled && setFailed(true));
@@ -81,7 +83,7 @@ export function ExerciseVideoPlayer({ exercise, compact = false }: { exercise: E
     setAttempt(n => n + 1);
   };
 
-  const hasVideo = source === 'exercisedb' && !failed;
+  const hasVideo = (source === 'exercisedb' || source === 'local') && !failed;
   const showPhotos = !hasVideo && source !== 'pending' && !!photos && !photoFailed;
 
   // Photo demo: cross-fade between the start and finish photos, slower on "Slow".
@@ -198,10 +200,15 @@ export function ExerciseVideoPlayer({ exercise, compact = false }: { exercise: E
             {exercise.primaryMuscles[0]?.replace(/\s*\(.*\)/, '') || 'Target'}
           </Text>
         </View>
-        {hasVideo ? (
+        {hasVideo && source === 'exercisedb' ? (
           <View style={[styles.legend, styles.legendBottom]} pointerEvents="none">
             <View style={styles.legendDot} />
             <Text style={styles.legendText}>Working muscle</Text>
+          </View>
+        ) : null}
+        {hasVideo && source === 'local' ? (
+          <View style={[styles.legend, styles.legendBottom]} pointerEvents="none">
+            <Text style={styles.creditText}>{LOCAL_VIDEO_CREDIT}</Text>
           </View>
         ) : null}
       </View>
@@ -316,6 +323,11 @@ const styles = StyleSheet.create({
     height: 9,
     borderRadius: 5,
     backgroundColor: '#e0301e',
+  },
+  creditText: {
+    color: '#ffffff',
+    fontSize: 10,
+    fontWeight: '600',
   },
   legendText: {
     color: '#ffffff',
