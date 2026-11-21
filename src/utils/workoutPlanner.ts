@@ -64,6 +64,14 @@ const NEEDS: Record<string, GearId[][]> = {
   shoulders_dumbbell_shrug: [['dumbbells']],
   back_dumbbell_two_arm_row: [['dumbbells']],
   back_dumbbell_pullover: [['dumbbells']],
+  chest_dumbbell_floor_press: [['dumbbells']],
+  chest_dumbbell_floor_fly: [['dumbbells']],
+  chest_dumbbell_squeeze_press: [['dumbbells']],
+  chest_dumbbell_bench_press: [['dumbbells', 'bench']],
+  chest_dumbbell_fly: [['dumbbells', 'bench']],
+  back_chin_up: [['pullup_bar']],
+  legs_dumbbell_sumo_squat: [['dumbbells'], ['kettlebell']],
+  legs_dumbbell_single_leg_calf_raise: [['dumbbells']],
 };
 
 export function canDoExercise(id: string, gear: GearId[]): boolean {
@@ -81,25 +89,25 @@ type Role =
   | 'quads' | 'hinge' | 'glutes' | 'single_leg' | 'calves' | 'core' | 'plank' | 'finisher';
 
 const CANDIDATES: Record<Role, string[]> = {
-  chest_press: ['chest_barbell_bench_press', 'chest_incline_dumbbell_press', 'chest_push_up', 'chest_incline_push_up'],
-  chest_second: ['chest_incline_dumbbell_press', 'chest_cable_crossover_fly', 'chest_decline_push_up', 'chest_push_up', 'chest_incline_push_up'],
+  chest_press: ['chest_barbell_bench_press', 'chest_dumbbell_bench_press', 'chest_incline_dumbbell_press', 'chest_dumbbell_floor_press', 'chest_push_up', 'chest_incline_push_up'],
+  chest_second: ['chest_incline_dumbbell_press', 'chest_dumbbell_fly', 'chest_cable_crossover_fly', 'chest_dumbbell_squeeze_press', 'chest_dumbbell_floor_fly', 'chest_decline_push_up', 'chest_wide_push_up', 'chest_push_up', 'chest_incline_push_up'],
   shoulder_press: ['shoulders_barbell_overhead_press', 'shoulders_arnold_press', 'shoulders_pike_push_up'],
   shoulder_side: ['shoulders_dumbbell_lateral_raise', 'shoulders_dumbbell_upright_row', 'shoulders_front_raise', 'shoulders_pike_push_up'],
   rear_delt: ['shoulders_face_pulls', 'back_superman_row'],
-  vertical_pull: ['back_lat_pulldown', 'arms_barbell_curl', 'back_chair_inverted_row'],
-  row: ['back_bent_over_row', 'back_dumbbell_two_arm_row', 'back_chair_inverted_row', 'back_superman_row'],
+  vertical_pull: ['back_lat_pulldown', 'back_chin_up', 'arms_barbell_curl', 'back_dumbbell_pullover', 'back_chair_inverted_row', 'back_towel_floor_pulldown'],
+  row: ['back_bent_over_row', 'back_dumbbell_two_arm_row', 'back_chair_inverted_row', 'back_superman_row', 'back_towel_seated_row'],
   biceps: ['arms_dumbbell_biceps_curl', 'arms_dumbbell_hammer_curl', 'arms_cable_hammer_curl', 'arms_barbell_curl', 'arms_incline_dumbbell_curl'],
   biceps2: ['arms_dumbbell_hammer_curl', 'arms_dumbbell_concentration_curl', 'arms_cable_hammer_curl', 'arms_dumbbell_zottman_curl', 'arms_incline_dumbbell_curl'],
   triceps: ['arms_skullcrushers', 'arms_cable_tricep_pushdown', 'arms_dumbbell_overhead_extension', 'arms_chair_dip', 'arms_overhead_tricep_extension'],
   triceps2: ['arms_dumbbell_tricep_kickback', 'arms_dumbbell_overhead_extension', 'arms_cable_tricep_pushdown', 'arms_close_grip_push_up', 'arms_chair_dip'],
-  quads: ['legs_barbell_squat', 'legs_bodyweight_squat'],
+  quads: ['legs_barbell_squat', 'legs_dumbbell_sumo_squat', 'legs_bodyweight_squat'],
   hinge: ['legs_romanian_deadlift', 'back_barbell_deadlift', 'legs_single_leg_deadlift', 'legs_hip_thrust'],
-  glutes: ['legs_hip_thrust', 'back_hyperextension', 'legs_single_leg_deadlift'],
-  single_leg: ['legs_leg_extension', 'legs_reverse_lunge', 'legs_step_up'],
-  calves: ['legs_lever_seated_calf_raise', 'legs_barbell_calf_raise', 'legs_standing_calf_raise', 'legs_bodyweight_calf_raise'],
-  core: ['abs_hanging_leg_raise', 'abs_cable_woodchopper', 'abs_straight_arm_crunch', 'abs_dumbbell_side_bend'],
-  plank: ['abs_plank_hold'],
-  finisher: ['fullbody_dumbbell_clean_press', 'fullbody_burpee'],
+  glutes: ['legs_hip_thrust', 'back_hyperextension', 'legs_glute_bridge', 'legs_single_leg_deadlift'],
+  single_leg: ['legs_leg_extension', 'legs_reverse_lunge', 'legs_walking_lunge', 'legs_step_up', 'legs_side_lunge'],
+  calves: ['legs_lever_seated_calf_raise', 'legs_barbell_calf_raise', 'legs_standing_calf_raise', 'legs_dumbbell_single_leg_calf_raise', 'legs_bodyweight_calf_raise'],
+  core: ['abs_hanging_leg_raise', 'abs_lying_leg_raise', 'abs_cable_woodchopper', 'abs_bicycle_crunch', 'abs_straight_arm_crunch', 'abs_dead_bug', 'abs_flutter_kicks', 'abs_dumbbell_side_bend'],
+  plank: ['abs_plank_hold', 'abs_side_plank'],
+  finisher: ['fullbody_dumbbell_clean_press', 'fullbody_burpee', 'abs_mountain_climber', 'fullbody_jumping_jack'],
 };
 
 export const FOCUS_OPTIONS: { id: FocusArea; label: string; emoji: string }[] = [
@@ -120,10 +128,10 @@ const FOCUS_POOLS: Record<FocusArea, string[]> = {
   triceps: ['arms_skullcrushers', 'arms_dumbbell_overhead_extension', 'arms_dumbbell_tricep_kickback', 'arms_cable_tricep_pushdown', 'arms_close_grip_push_up', 'arms_overhead_tricep_extension', 'arms_chair_dip'],
   shoulders: ['shoulders_barbell_overhead_press', 'shoulders_arnold_press', 'shoulders_dumbbell_lateral_raise', 'shoulders_dumbbell_upright_row', 'shoulders_face_pulls', 'shoulders_front_raise', 'shoulders_dumbbell_shrug', 'shoulders_pike_push_up'],
   // Upper-back pulls only; hinges (deadlifts, back extensions) belong to leg days.
-  back: ['back_bent_over_row', 'back_dumbbell_two_arm_row', 'back_lat_pulldown', 'back_dumbbell_pullover', 'back_chair_inverted_row', 'back_superman_row', 'shoulders_face_pulls'],
-  chest: ['chest_barbell_bench_press', 'chest_incline_dumbbell_press', 'chest_cable_crossover_fly', 'chest_push_up', 'chest_decline_push_up', 'chest_incline_push_up'],
-  legs: ['legs_barbell_squat', 'legs_romanian_deadlift', 'legs_reverse_lunge', 'legs_hip_thrust', 'legs_step_up', 'legs_leg_extension', 'legs_bodyweight_squat', 'legs_single_leg_deadlift'],
-  abs: ['abs_hanging_leg_raise', 'abs_cable_woodchopper', 'abs_plank_hold', 'abs_straight_arm_crunch', 'abs_dumbbell_side_bend'],
+  back: ['back_bent_over_row', 'back_dumbbell_two_arm_row', 'back_lat_pulldown', 'back_chin_up', 'back_dumbbell_pullover', 'back_chair_inverted_row', 'back_superman_row', 'back_towel_seated_row', 'back_towel_floor_pulldown', 'shoulders_face_pulls'],
+  chest: ['chest_barbell_bench_press', 'chest_dumbbell_bench_press', 'chest_incline_dumbbell_press', 'chest_dumbbell_floor_press', 'chest_dumbbell_fly', 'chest_dumbbell_squeeze_press', 'chest_dumbbell_floor_fly', 'chest_cable_crossover_fly', 'chest_push_up', 'chest_wide_push_up', 'chest_decline_push_up', 'chest_incline_push_up'],
+  legs: ['legs_barbell_squat', 'legs_romanian_deadlift', 'legs_reverse_lunge', 'legs_hip_thrust', 'legs_step_up', 'legs_leg_extension', 'legs_bodyweight_squat', 'legs_single_leg_deadlift', 'legs_dumbbell_sumo_squat', 'legs_walking_lunge', 'legs_side_lunge', 'legs_glute_bridge', 'legs_dumbbell_single_leg_calf_raise'],
+  abs: ['abs_hanging_leg_raise', 'abs_cable_woodchopper', 'abs_plank_hold', 'abs_straight_arm_crunch', 'abs_dumbbell_side_bend', 'abs_lying_leg_raise', 'abs_bicycle_crunch', 'abs_dead_bug', 'abs_flutter_kicks', 'abs_side_plank', 'abs_mountain_climber'],
 };
 
 const ROLE_AREA: Partial<Record<Role, FocusArea>> = {
@@ -167,7 +175,7 @@ export function lightLoadThresholdKg(id: string): number | null {
   const ex = EXERCISES_DATABASE.find(e => e.id === id);
   if (!ex || (ex.equipment !== 'dumbbell' && ex.equipment !== 'kettlebell')) return null;
   if (/lateral|front_raise|face_pull|rear/.test(id)) return 4;
-  if (/curl|skull|tricep|kickback|extension|side_bend|shrug|pullover/.test(id)) return 7.5;
+  if (/curl|skull|tricep|kickback|extension|side_bend|shrug|pullover|fly|calf/.test(id)) return 7.5;
   return 12; // presses, rows, squats, deadlifts, cleans
 }
 
@@ -186,7 +194,7 @@ const isLoaded = (id: string) => EXERCISES_DATABASE.find(e => e.id === id)?.equi
 const difficultyOf = (id: string) => EXERCISES_DATABASE.find(e => e.id === id)?.difficulty;
 
 const COMPOUND_ROLES: Role[] = ['chest_press', 'chest_second', 'shoulder_press', 'vertical_pull', 'row', 'quads', 'hinge', 'single_leg'];
-const ONE_SIDE = new Set(['legs_leg_extension', 'legs_reverse_lunge', 'legs_step_up', 'legs_single_leg_deadlift', 'back_bent_over_row', 'abs_dumbbell_side_bend', 'arms_dumbbell_concentration_curl', 'arms_dumbbell_wrist_curl']);
+const ONE_SIDE = new Set(['legs_leg_extension', 'legs_reverse_lunge', 'legs_step_up', 'legs_single_leg_deadlift', 'back_bent_over_row', 'abs_dumbbell_side_bend', 'arms_dumbbell_concentration_curl', 'arms_dumbbell_wrist_curl', 'legs_side_lunge', 'legs_walking_lunge', 'legs_dumbbell_single_leg_calf_raise', 'abs_side_plank']);
 
 type Template = { title: string; altTitle: string; muscles: MuscleGroup[]; roles: Role[] };
 
@@ -223,7 +231,7 @@ export function recommendedDays(experience: Difficulty): number {
 
 function prescriptionFor(ex: Exercise, role: Role, goal: WeightGoal, experience: Difficulty): string {
   const side = ONE_SIDE.has(ex.id) ? ' each side' : '';
-  if (role === 'plank' || ex.id === 'abs_plank_hold') return goal === 'weight_loss' ? '3 × 45–60 s' : '3 × 30–60 s';
+  if (role === 'plank' || ex.id === 'abs_plank_hold' || ex.id === 'abs_side_plank') return (goal === 'weight_loss' ? '3 × 45–60 s' : '3 × 30–60 s') + side;
   if (role === 'core') return `3 × 12–20${side}`;
   if (role === 'finisher') return goal === 'weight_loss' ? '4 rounds × 10 (30 s rest)' : '3 rounds × 8';
   const compound = COMPOUND_ROLES.includes(role);

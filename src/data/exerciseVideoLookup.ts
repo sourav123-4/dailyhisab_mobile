@@ -53,4 +53,13 @@ export const EXERCISE_VIDEO_LOOKUP: Record<string, ExerciseVideoLookup> = {
   fullbody_dumbbell_clean_press: { edbId: 'exr_41n2hXfpvSshoXWG', name: 'Dumbbell Clean and Press', equipment: 'DUMBBELL' },
   arms_dumbbell_wrist_curl: { edbId: 'exr_41n2hGy6zE7fN6v2', name: 'One arm Wrist Curl', equipment: 'DUMBBELL' },
   arms_close_grip_push_up: { edbId: 'exr_41n2hPgRbN1KtJuD', name: 'Close-grip Push-up', equipment: 'BODY WEIGHT' },
+  chest_wide_push_up: { edbId: 'exr_41n2hWgAAtQeA3Lh', name: 'Wide Hand Push up', equipment: 'BODY WEIGHT' },
+  back_chin_up: { edbId: 'exr_41n2hd6SThQhAdnZ', name: 'Chin-ups', equipment: 'BODY WEIGHT' },
+  back_towel_seated_row: { edbId: 'exr_41n2hcFJpBvAkXCP', name: 'Seated Row with Towel', equipment: 'BODY WEIGHT' },
+  back_towel_floor_pulldown: { edbId: 'exr_41n2hadPLLFRGvFk', name: 'Sliding Floor Pulldown on Towel', equipment: 'BODY WEIGHT' },
+  legs_walking_lunge: { edbId: 'exr_41n2hQHmRSoUkk9F', name: 'Walking Lunge', equipment: 'BODY WEIGHT' },
+  legs_side_lunge: { edbId: 'exr_41n2haAabPyN5t8y', name: 'Side Lunge', equipment: 'BODY WEIGHT' },
+  legs_dumbbell_single_leg_calf_raise: { edbId: 'exr_41n2hbLX4XH8xgN7', name: 'Dumbbell Single Leg Calf Raise', equipment: 'DUMBBELL' },
+  abs_flutter_kicks: { edbId: 'exr_41n2hPRWorCfCPov', name: 'Flutter Kicks', equipment: 'BODY WEIGHT' },
+  fullbody_jumping_jack: { edbId: 'exr_41n2hupxPcdnktBC', name: 'Jumping Jack', equipment: 'BODY WEIGHT' },
 };
