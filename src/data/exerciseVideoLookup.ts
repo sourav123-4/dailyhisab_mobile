@@ -51,4 +51,6 @@ export const EXERCISE_VIDEO_LOOKUP: Record<string, ExerciseVideoLookup> = {
   abs_dumbbell_side_bend: { edbId: 'exr_41n2hTCBiQVsEfZ7', name: 'Dumbbell Side Bend', equipment: 'DUMBBELL' },
   fullbody_burpee: { edbId: 'exr_41n2hqYdxG87hXz1', name: 'Burpee', equipment: 'BODY WEIGHT' },
   fullbody_dumbbell_clean_press: { edbId: 'exr_41n2hXfpvSshoXWG', name: 'Dumbbell Clean and Press', equipment: 'DUMBBELL' },
+  arms_dumbbell_wrist_curl: { edbId: 'exr_41n2hGy6zE7fN6v2', name: 'One arm Wrist Curl', equipment: 'DUMBBELL' },
+  arms_close_grip_push_up: { edbId: 'exr_41n2hPgRbN1KtJuD', name: 'Close-grip Push-up', equipment: 'BODY WEIGHT' },
 };
