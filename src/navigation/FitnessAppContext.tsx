@@ -14,6 +14,7 @@ import {
   WorkoutSplitDay,
 } from '../types/fitness';
 import { EXERCISES_DATABASE } from '../data/exercisesData';
+import { migrateRetiredExercises } from '../data/retiredExercises';
 import { ACTIVE_ENV } from '../config/active-env';
 import { AppThemeName } from '../theme/appTheme';
 import { CoachContext, CoachReply, generateFitnessAdviceWithGemini } from '../services/geminiAiService';
@@ -319,7 +320,7 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
       if (savedMeta) metaRef.current = JSON.parse(savedMeta);
 
       if (savedProf) setProfile({ ...DEFAULT_PROFILE, ...JSON.parse(savedProf) });
-      if (savedSplit) setWeeklySplit(JSON.parse(savedSplit));
+      if (savedSplit) setWeeklySplit(migrateRetiredExercises(JSON.parse(savedSplit)));
       if (savedWorkouts) setWorkoutHistory(withoutSamples(JSON.parse(savedWorkouts)));
       if (savedWeights) setWeightHistory(withoutSamples(JSON.parse(savedWeights)));
       if (savedMeas) setBodyMeasurements(withoutSamples(JSON.parse(savedMeas)));
@@ -337,7 +338,7 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
   /** Puts a saved record on screen (used for local load and for a newer cloud copy). */
   const applyRecord = (name: SyncedKey, value: any) => {
     if (name === 'PROFILE') setProfile({ ...DEFAULT_PROFILE, ...value });
-    else if (name === 'SPLIT') setWeeklySplit(Array.isArray(value) && value.length ? value : EMPTY_WEEK);
+    else if (name === 'SPLIT') setWeeklySplit(Array.isArray(value) && value.length ? migrateRetiredExercises(value) : EMPTY_WEEK);
     else if (name === 'WORKOUTS') setWorkoutHistory(withoutSamples(value || []));
     else if (name === 'WEIGHTS') setWeightHistory(withoutSamples(value || []));
     else if (name === 'MEASUREMENTS') setBodyMeasurements(withoutSamples(value || []));

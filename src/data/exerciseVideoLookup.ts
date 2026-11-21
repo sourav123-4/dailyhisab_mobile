@@ -67,4 +67,9 @@ export const EXERCISE_VIDEO_LOOKUP: Record<string, ExerciseVideoLookup> = {
   abs_lying_leg_raise: { edbId: 'exr_41n2hq3Wm6ANkgUz', name: 'Lying Leg Raise and Hold', equipment: 'BODY WEIGHT' },
   abs_mountain_climber: { edbId: 'exr_41n2ha5iPFpN3hEJ', name: 'Bridge - Mountain Climber', equipment: 'BODY WEIGHT' },
   chest_dumbbell_squeeze_press: { edbId: 'exr_41n2hsVHu7B1MTdr', name: 'Palms In Incline Bench Press', equipment: 'DUMBBELL' },
+  arms_towel_reverse_curl: { edbId: 'exr_41n2hx6oyEujP1B6', name: 'Two Legs Reverse Biceps Curl with Towel', equipment: 'BODY WEIGHT' },
+  chest_dumbbell_hammer_press: { edbId: 'exr_41n2haNJ3NA8yCE2', name: 'Dumbbell Incline One Arm Hammer Press', equipment: 'DUMBBELL' },
+  abs_v_up: { edbId: 'exr_41n2huc12BsuDNYQ', name: 'V-up', equipment: 'BODY WEIGHT' },
+  abs_scissor_kick: { edbId: 'exr_41n2hkB3FeGM3DEL', name: 'Lying Scissor Kick', equipment: 'BODY WEIGHT' },
+  abs_plank_leg_lift: { edbId: 'exr_41n2hKoQnnSRPZrE', name: 'Front Plank with Leg Lift', equipment: 'BODY WEIGHT' },
 };
