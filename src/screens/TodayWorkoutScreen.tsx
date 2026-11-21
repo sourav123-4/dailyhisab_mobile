@@ -428,7 +428,7 @@ function TodaySkeleton() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scrollContent: { padding: 16, paddingBottom: 32 },
+  scrollContent: { padding: 16, paddingBottom: 130 },
   resumeBanner: {
     flexDirection: 'row',
     alignItems: 'center',

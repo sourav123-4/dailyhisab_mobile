@@ -8,7 +8,7 @@ import { EXERCISE_YOUTUBE_IDS } from '../data/exerciseVideoSources';
 import { EXERCISE_3D_VIDEOS, MUSCLE_ANATOMY_IMAGES } from '../data/exercisesData';
 import { fetchExerciseVideoUrl } from '../services/aiProxy';
 import { photoDemoFrames } from '../data/exercisePhotoDemos';
-import { LOCAL_VIDEO_CREDIT, localDemoVideo } from '../data/exerciseLocalVideos';
+import { localDemoVideo } from '../data/exerciseLocalVideos';
 import { MuscleBodyThumb, muscleTargetsFor } from './MuscleBodyMap';
 
 const SPEEDS = [0.5, 1] as const;
@@ -54,7 +54,7 @@ export function ExerciseVideoPlayer({ exercise, compact = false }: { exercise: E
       setFailed(false);
       setSource(remote ? 'exercisedb' : local ? 'local' : 'none');
       if (!remote && !local) return;
-      await player.replaceAsync(remote ? { uri: remote } : local);
+      await player.replaceAsync(remote ? { uri: remote } : local!.source);
       if (!cancelled) player.play();
     };
     load().catch(() => !cancelled && setFailed(true));
@@ -206,9 +206,9 @@ export function ExerciseVideoPlayer({ exercise, compact = false }: { exercise: E
             <Text style={styles.legendText}>Working muscle</Text>
           </View>
         ) : null}
-        {hasVideo && source === 'local' ? (
+        {hasVideo && source === 'local' && localDemoVideo(exercise.id)?.credit ? (
           <View style={[styles.legend, styles.legendBottom]} pointerEvents="none">
-            <Text style={styles.creditText}>{LOCAL_VIDEO_CREDIT}</Text>
+            <Text style={styles.creditText}>{localDemoVideo(exercise.id)?.credit}</Text>
           </View>
         ) : null}
       </View>

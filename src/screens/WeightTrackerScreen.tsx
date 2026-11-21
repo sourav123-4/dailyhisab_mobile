@@ -781,7 +781,8 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 16,
-    paddingBottom: 40,
+    // Clears the floating tab bar so the last card can scroll fully into view.
+    paddingBottom: 130,
   },
   goalSection: {
     marginBottom: 14,

@@ -62,4 +62,9 @@ export const EXERCISE_VIDEO_LOOKUP: Record<string, ExerciseVideoLookup> = {
   legs_dumbbell_single_leg_calf_raise: { edbId: 'exr_41n2hbLX4XH8xgN7', name: 'Dumbbell Single Leg Calf Raise', equipment: 'DUMBBELL' },
   abs_flutter_kicks: { edbId: 'exr_41n2hPRWorCfCPov', name: 'Flutter Kicks', equipment: 'BODY WEIGHT' },
   fullbody_jumping_jack: { edbId: 'exr_41n2hupxPcdnktBC', name: 'Jumping Jack', equipment: 'BODY WEIGHT' },
+  legs_dumbbell_sumo_squat: { edbId: 'exr_41n2hYAP9oGEZk2P', name: 'Sumo Squat', equipment: 'BODY WEIGHT' },
+  legs_glute_bridge: { edbId: 'exr_41n2hmbfYcYtedgz', name: 'Bridge Pose Setu Bandhasana', equipment: 'BODY WEIGHT' },
+  abs_lying_leg_raise: { edbId: 'exr_41n2hq3Wm6ANkgUz', name: 'Lying Leg Raise and Hold', equipment: 'BODY WEIGHT' },
+  abs_mountain_climber: { edbId: 'exr_41n2ha5iPFpN3hEJ', name: 'Bridge - Mountain Climber', equipment: 'BODY WEIGHT' },
+  chest_dumbbell_squeeze_press: { edbId: 'exr_41n2hsVHu7B1MTdr', name: 'Palms In Incline Bench Press', equipment: 'DUMBBELL' },
 };
