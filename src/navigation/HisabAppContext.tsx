@@ -85,6 +85,7 @@ import { normalizeAppLock, shouldRelockAfter } from '../services/appLock';
 import { loadStateSecrets, splitStateSecrets } from '../services/secureStorage';
 import { onReminderTapped, syncDueReminders } from '../services/dueReminders';
 import { dueRecurringEntries } from '../utils/recurringAuto';
+import { budgetCrossings } from '../utils/budgetAlerts';
 import { useTodayISO } from '../hooks/useTodayISO';
 import { readState, writeState } from '../services/stateStore';
 import { parseQuickAction, QuickAction } from '../utils/quickActions';
@@ -2659,6 +2660,37 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
   }, [loaded, state.loans, state.investments, state.creditCards, state.recurringRules, state.debts, state.transactions, state.currency]);
 
   useEffect(() => onReminderTapped(openTab), [openTab]);
+
+  // Budget alerts the moment this month's spending in a category passes 80% or 100%. Shown after
+  // the "added" toast so it is not replaced by it; the first load is only a starting point.
+  const prevTxRef = useRef<HisabState['transactions'] | null>(null);
+  const budgetToastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (budgetToastTimer.current) clearTimeout(budgetToastTimer.current); }, []);
+  useEffect(() => {
+    if (!loaded) return;
+    const before = prevTxRef.current;
+    prevTxRef.current = state.transactions;
+    if (!before || before === state.transactions) return;
+    const crossings = budgetCrossings(before, state.transactions, state.budgets, todayISO.slice(0, 7));
+    if (!crossings.length) return;
+    const worst = crossings.find(c => c.level === 100) || crossings[0];
+    // Not cancelled by the next ledger change (an auto-added bill can follow at once), only on unmount.
+    if (budgetToastTimer.current) clearTimeout(budgetToastTimer.current);
+    budgetToastTimer.current = setTimeout(() => {
+      showToast({
+        type: worst.level === 100 ? 'danger' : 'warning',
+        title: worst.level === 100 ? `${worst.category} budget crossed ⚠️` : `${worst.category} budget 80% used`,
+        message:
+          `${formatMoney(worst.spent, state.currency)} of ${formatMoney(worst.limit, state.currency)} this month` +
+          (worst.level === 100
+            ? `, ${formatMoney(worst.spent - worst.limit, state.currency)} over.`
+            : `. ${formatMoney(worst.limit - worst.spent, state.currency)} left.`) +
+          (crossings.length > 1 ? ` Also: ${crossings.filter(c => c !== worst).map(c => c.category).join(', ')}.` : ''),
+        duration: 4500,
+      });
+    }, 1700);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, state.transactions]);
 
   // Recurring bills with auto-add go into the ledger on their due day. Waits for the cloud copy
   // when signed in, so an entry already added on another phone is seen and not doubled.
