@@ -144,6 +144,8 @@ export interface UserProfile {
   dailyWaterTargetMl: number;
   todayWaterMl: number;
   waterLogDate: string;
+  /** Water (ml) per day (YYYY-MM-DD) for recent days, so a missed day can be filled in later. */
+  waterHistory?: Record<string, number>;
   streakDays: number;
   lastWorkoutDate?: string;
   restTimerSeconds: number;

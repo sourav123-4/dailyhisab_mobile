@@ -1,6 +1,8 @@
 import { deleteSecret, getSecret, setSecret } from './secureStorage';
 import { AIChatMessage, UserProfile } from '../types/fitness';
 import { ACTIVE_ENV } from '../config/active-env';
+import { localDateISO } from '../utils/date';
+import { waterOn } from '../utils/water';
 import { geminiGenerateContent, groqChatViaProxy, isAiProxyAvailable } from './aiProxy';
 
 const GEMINI_KEY_STORAGE = '@titan_gemini_api_key';
@@ -98,7 +100,7 @@ function buildCoachInstructions(profile: UserProfile, context: CoachContext = {}
     `- Goal: ${GOAL_LABEL[profile.fitnessGoal] || profile.fitnessGoal || 'not set'}; experience: ${profile.experience || 'not set'}; activity: ${String(profile.activityLevel || 'not set').replace(/_/g, ' ')}`,
     `- Weight now: ${known(profile.currentWeightKg, 'kg')}; target: ${known(profile.targetWeightKg, 'kg')}; height: ${known(profile.heightCm, 'cm')}`,
     `- Daily targets: ${known(profile.targetCalories, 'kcal')}, protein ${known(profile.targetProteinGrams, 'g')}, carbs ${known(profile.targetCarbsGrams, 'g')}, fats ${known(profile.targetFatsGrams, 'g')}, water ${known(profile.dailyWaterTargetMl, 'ml')}`,
-    `- Water logged today: ${profile.todayWaterMl || 0} ml; streak: ${profile.streakDays || 0} days`,
+    `- Water logged today: ${waterOn(profile, localDateISO())} ml; streak: ${profile.streakDays || 0} days`,
   ];
 
   if (context.todayPlan) {
@@ -270,7 +272,7 @@ function generateSmartOfflineCoaching(prompt: string, profile: UserProfile): str
 • **Daily Protein**: ${profile.targetProteinGrams}g (~2.2g per kg bodyweight)
 • **Carbohydrates**: ${profile.targetCarbsGrams}g for glycogen replenishment
 • **Healthy Fats**: ${profile.targetFatsGrams}g for hormonal optimization
-• **Hydration**: ${profile.dailyWaterTargetMl} ml water daily (you logged ${profile.todayWaterMl} ml today).`;
+• **Hydration**: ${profile.dailyWaterTargetMl} ml water daily (you logged ${waterOn(profile, localDateISO())} ml today).`;
   }
 
   if (q.includes('split') || q.includes('routine') || q.includes('workout') || q.includes('exercise')) {

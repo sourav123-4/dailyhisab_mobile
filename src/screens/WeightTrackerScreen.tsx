@@ -27,6 +27,7 @@ import { MuscleGainPlanModal } from '../components/MuscleGainPlanModal';
 import { dailyTargetsForGoal } from '../utils/musclePlan';
 import { useTodayISO } from '../hooks/useTodayISO';
 import { formatRecordDate, shiftDateISO } from '../utils/date';
+import { waterOn } from '../utils/water';
 
 /** How many days back the food log can be opened, to add a meal that was missed. */
 const MAX_FOOD_DAYS_BACK = 30;
@@ -68,6 +69,7 @@ export const WeightTrackerScreen = () => {
   const totalConsumedProtein = dayMeals.reduce((sum, m) => sum + (m.protein || 0), 0);
   const totalConsumedCarbs = dayMeals.reduce((sum, m) => sum + (m.carbs || 0), 0);
   const totalConsumedFats = dayMeals.reduce((sum, m) => sum + (m.fats || 0), 0);
+  const dayWaterMl = waterOn(profile, foodDate);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -143,7 +145,7 @@ export const WeightTrackerScreen = () => {
 
   const waterPercent = Math.min(
     100,
-    Math.round(((profile.todayWaterMl || 0) / (profile.dailyWaterTargetMl || 3000)) * 100)
+    Math.round((dayWaterMl / (profile.dailyWaterTargetMl || 3000)) * 100)
   );
 
   const caloriePercent = Math.min(
@@ -511,24 +513,36 @@ export const WeightTrackerScreen = () => {
         <View style={[styles.waterCard, { backgroundColor: theme.surface, borderColor: theme.borderSoft }]}>
           <View style={styles.waterHeader}>
             <View>
-              <Text style={[styles.waterTitle, { color: theme.text }]}>💧 Water</Text>
+              <Text style={[styles.waterTitle, { color: theme.text }]}>
+                💧 Water{isFoodToday ? '' : ` · ${foodDayLabel}`}
+              </Text>
               <Text style={[styles.waterSub, { color: theme.muted }]}>
-                {profile.todayWaterMl} / {profile.dailyWaterTargetMl} ml ({waterPercent}%)
+                {dayWaterMl} / {profile.dailyWaterTargetMl} ml ({waterPercent}%)
               </Text>
             </View>
 
             <View style={styles.waterActionRow}>
+              {dayWaterMl > 0 && (
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  style={[styles.waterBtn, { backgroundColor: theme.surfaceAlt, borderColor: theme.borderSoft }]}
+                  onPress={() => logWater(-250, foodDate)}
+                  accessibilityLabel="Remove 250 ml"
+                >
+                  <Text style={[styles.waterBtnText, { color: theme.muted }]}>−250</Text>
+                </TouchableOpacity>
+              )}
               <TouchableOpacity
                 activeOpacity={0.7}
                 style={[styles.waterBtn, { backgroundColor: theme.surfaceAlt, borderColor: theme.accent }]}
-                onPress={() => logWater(250)}
+                onPress={() => logWater(250, foodDate)}
               >
                 <Text style={[styles.waterBtnText, { color: theme.accent }]}>+250ml</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 activeOpacity={0.7}
                 style={[styles.waterBtn, { backgroundColor: theme.surfaceAlt, borderColor: theme.accent }]}
-                onPress={() => logWater(500)}
+                onPress={() => logWater(500, foodDate)}
               >
                 <Text style={[styles.waterBtnText, { color: theme.accent }]}>+500ml</Text>
               </TouchableOpacity>

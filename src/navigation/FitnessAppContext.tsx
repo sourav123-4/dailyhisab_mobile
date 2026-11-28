@@ -19,6 +19,7 @@ import { ACTIVE_ENV } from '../config/active-env';
 import { AppThemeName } from '../theme/appTheme';
 import { CoachContext, CoachReply, generateFitnessAdviceWithGemini } from '../services/geminiAiService';
 import { localDateISO, nextStreakDays } from '../utils/date';
+import { addWater } from '../utils/water';
 import { useTodayISO } from '../hooks/useTodayISO';
 import { useHisabAction } from './HisabAppContext';
 import { useStableCallbacks } from '../hooks/useStableCallbacks';
@@ -63,7 +64,8 @@ interface FitnessContextType {
   cancelActiveWorkout: () => void;
   logWeight: (weightKg: number, notes?: string) => Promise<void>;
   logMeasurement: (data: Omit<BodyMeasurement, 'id' | 'date'>) => Promise<void>;
-  logWater: (amountMl: number) => Promise<void>;
+  /** Adds water to today, or to `date` (YYYY-MM-DD) for an earlier day. A negative amount removes. */
+  logWater: (amountMl: number, date?: string) => Promise<void>;
   logMeal: (meal: Omit<FoodMealLog, 'id' | 'date'> & { date?: string }) => Promise<void>;
   updateMeal: (mealId: string, changes: Partial<Omit<FoodMealLog, 'id'>>) => Promise<void>;
   deleteMeal: (mealId: string) => Promise<void>;
@@ -766,11 +768,10 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
     await persist('MEASUREMENTS', nextList);
   };
 
-  const logWater = async (amountMl: number) => {
+  const logWater = async (amountMl: number, date?: string) => {
     setProfile((prev) => {
       const today = localDateISO();
-      const nextWater = (prev.waterLogDate === today ? prev.todayWaterMl : 0) + amountMl;
-      const next = { ...prev, todayWaterMl: nextWater, waterLogDate: today };
+      const next = addWater(prev, amountMl, date && date < today ? date : today, today);
       persist('PROFILE', next);
       return next;
     });

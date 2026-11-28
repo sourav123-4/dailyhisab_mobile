@@ -18,6 +18,7 @@ import { ExerciseDetailModal } from './ExerciseDetailModal';
 import { Exercise } from '../types/fitness';
 import { formatRecordDate, localDateISO } from '../utils/date';
 import { useTodayISO } from '../hooks/useTodayISO';
+import { waterOn } from '../utils/water';
 
 const DAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const WATER_STEP_ML = 250;
@@ -100,7 +101,7 @@ export const TodayWorkoutScreen = ({ navigation }: any) => {
   const recentWorkouts = useMemo(() => [...completed].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3), [completed]);
   const trainedToday = weekStats.trainedDates.has(todayISO);
 
-  const waterToday = profile.waterLogDate === todayISO ? profile.todayWaterMl : 0;
+  const waterToday = waterOn(profile, todayISO);
   const estMinutes = estimateWorkoutMinutes(selectedDay.exerciseIds, selectedDay.prescriptions);
 
   const handleStartWorkout = () => {
