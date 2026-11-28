@@ -75,6 +75,8 @@ export interface ActiveExerciseLog {
   muscleGroup: MuscleGroup;
   sets: WorkoutSet[];
   notes?: string;
+  /** Today's target from the last session (auto progression), shown on the workout screen. */
+  suggestion?: string;
 }
 
 export interface WorkoutSession {

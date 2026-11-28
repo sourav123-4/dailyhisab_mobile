@@ -21,6 +21,7 @@ import { CoachContext, CoachReply, generateFitnessAdviceWithGemini } from '../se
 import { localDateISO, nextStreakDays } from '../utils/date';
 import { addWater } from '../utils/water';
 import { copyMealsToDay } from '../utils/meals';
+import { suggestNext } from '../utils/progression';
 import { useTodayISO } from '../hooks/useTodayISO';
 import { useHisabAction } from './HisabAppContext';
 import { useStableCallbacks } from '../hooks/useStableCallbacks';
@@ -516,6 +517,29 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
     };
   };
 
+  /** All finished sets of an exercise in its most recent saved session. */
+  const lastSessionSetsFor = (exerciseId: string): WorkoutSet[] => {
+    // Newest day first; sessions synced from another phone may arrive in any order.
+    const byDate = [...workoutHistory].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    for (const session of byDate) {
+      const done = session.exercises.find(e => e.exerciseId === exerciseId)?.sets.filter(s => s.isCompleted);
+      if (done && done.length) return done;
+    }
+    return [];
+  };
+
+  /** Today's weight and reps for an exercise, moved on from the last session (double progression). */
+  const progressionFor = (exerciseId: string, prescription?: string) => {
+    const ex = EXERCISES_DATABASE.find(e => e.id === exerciseId);
+    return suggestNext({
+      lastSets: lastSessionSetsFor(exerciseId),
+      prescription,
+      defaultReps: ex?.defaultReps,
+      equipment: ex?.equipment,
+      ownedKg: profile.dumbbellWeightsKg,
+    });
+  };
+
   const volumeOf = (exercises: ActiveExerciseLog[]) =>
     exercises.reduce((sum, e) => sum + e.sets.reduce((s, set) => s + (set.isCompleted ? (set.weightKg || 0) * (set.reps || 0) : 0), 0), 0);
 
@@ -532,12 +556,15 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
       // A plan target like "4 × 6–10" starts with 4 sets ready to tick; reps default to the low end.
       const match = prescriptions?.[id]?.match(/^(\d+)\s*(?:×|rounds ×)\s*(\d+)/);
       const setCount = match ? Math.min(6, Math.max(1, Number(match[1]))) : 1;
-      const reps = first.previousReps || (match ? Number(match[2]) : first.reps);
+      const next = progressionFor(id, prescriptions?.[id]);
+      const reps = next?.reps || first.previousReps || (match ? Number(match[2]) : first.reps);
+      const weightKg = next?.weightKg ?? first.weightKg;
       return {
         exerciseId: id,
         exerciseName: ex?.name || 'Custom Exercise',
         muscleGroup: ex?.muscleGroup || 'arms',
-        sets: Array.from({ length: setCount }, (_, i) => ({ ...first, id: `${first.id}_${i + 1}`, setNumber: i + 1, reps })),
+        sets: Array.from({ length: setCount }, (_, i) => ({ ...first, id: `${first.id}_${i + 1}`, setNumber: i + 1, reps, weightKg })),
+        suggestion: next?.message,
       };
     });
 
@@ -562,11 +589,14 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
     const ex = EXERCISES_DATABASE.find((e) => e.id === exerciseId);
     if (!ex) return;
 
+    const next = progressionFor(ex.id);
+    const first = firstSetFor(ex.id);
     const newExLog: ActiveExerciseLog = {
       exerciseId: ex.id,
       exerciseName: ex.name,
       muscleGroup: ex.muscleGroup,
-      sets: [firstSetFor(ex.id)],
+      sets: [next ? { ...first, weightKg: next.weightKg, reps: next.reps } : first],
+      suggestion: next?.message,
     };
 
     setActiveWorkout((prev) => {

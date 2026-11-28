@@ -181,6 +181,9 @@ export const ActiveWorkoutScreen = ({ navigation }: any) => {
                   {planTargets?.[exLog.exerciseId] ? (
                     <Text style={[styles.targetText, { color: theme.primary }]}>Target: {planTargets[exLog.exerciseId]}</Text>
                   ) : null}
+                  {exLog.suggestion ? (
+                    <Text style={[styles.suggestionText, { color: theme.success }]}>📈 {exLog.suggestion}</Text>
+                  ) : null}
                   {exInfo ? <Text style={[styles.howToLink, { color: theme.primary }]}>How to do it ›</Text> : null}
                   {(() => {
                     // Light dumbbells: say how many reps to do with the weight actually chosen.
@@ -387,6 +390,7 @@ export const ActiveWorkoutScreen = ({ navigation }: any) => {
 
 const styles = StyleSheet.create({
   targetText: { fontSize: 12, fontWeight: '800', marginTop: 2 },
+  suggestionText: { fontSize: 12, fontWeight: '700', marginTop: 3, lineHeight: 16 },
   removeHint: {
     fontSize: 9,
     fontWeight: '600',
