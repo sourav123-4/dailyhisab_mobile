@@ -45,6 +45,7 @@ export const WeightTrackerScreen = () => {
     logMeasurement,
     logWater,
     deleteMeal,
+    copyMealsTo,
     updateProfile,
   } = useFitnessApp();
 
@@ -70,6 +71,21 @@ export const WeightTrackerScreen = () => {
   const totalConsumedCarbs = dayMeals.reduce((sum, m) => sum + (m.carbs || 0), 0);
   const totalConsumedFats = dayMeals.reduce((sum, m) => sum + (m.fats || 0), 0);
   const dayWaterMl = waterOn(profile, foodDate);
+  // The day before the one shown, so an empty day can start as a copy of it (same food most days).
+  const prevFoodDate = shiftDateISO(foodDate, -1);
+  const prevDayLabel = formatRecordDate(prevFoodDate).label;
+  const prevDayMeals = useMemo(() => meals.filter(m => m.date === prevFoodDate), [meals, prevFoodDate]);
+  const copyPrevDay = () => {
+    const kcal = prevDayMeals.reduce((sum, m) => sum + (m.calories || 0), 0);
+    Alert.alert(
+      `Copy ${prevDayLabel.toLowerCase() === 'yesterday' ? "yesterday's" : `${prevDayLabel}'s`} meals?`,
+      `${prevDayMeals.length} meal${prevDayMeals.length === 1 ? '' : 's'} (${kcal} kcal) will be added to ${isFoodToday ? 'today' : foodDayLabel}. You can edit or delete any of them after.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Copy', onPress: () => copyMealsTo(prevDayMeals, foodDate) },
+      ],
+    );
+  };
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -426,7 +442,21 @@ export const WeightTrackerScreen = () => {
                   : 'Tap here to add a meal you ate on this day.'}
               </Text>
             </TouchableOpacity>
-          ) : (
+          ) : null}
+          {dayMeals.length === 0 && prevDayMeals.length > 0 ? (
+            <TouchableOpacity
+              style={[styles.copyDayBtn, { borderColor: theme.primary }]}
+              onPress={copyPrevDay}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+            >
+              <AppIcon name="refresh" size={14} color={theme.primary} />
+              <Text style={[styles.copyDayText, { color: theme.primary }]}>
+                Same as {prevDayLabel.toLowerCase() === 'yesterday' ? 'yesterday' : prevDayLabel} · copy {prevDayMeals.length} meal{prevDayMeals.length === 1 ? '' : 's'}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+          {dayMeals.length === 0 ? null : (
             <View style={styles.mealsList}>
               {dayMeals.map((meal) => {
                 const mealIcons: Record<string, string> = {
@@ -1165,6 +1195,21 @@ const styles = StyleSheet.create({
   foodCardSubtitle: {
     fontSize: 11,
     marginTop: 2,
+  },
+  copyDayBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderRadius: 12,
+    paddingVertical: 11,
+    marginTop: 10,
+  },
+  copyDayText: {
+    fontSize: 13,
+    fontWeight: '800',
   },
   dayPicker: {
     flexDirection: 'row',

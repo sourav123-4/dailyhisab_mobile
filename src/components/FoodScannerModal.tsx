@@ -24,6 +24,7 @@ import { AppIcon } from './AppIcon';
 import { KeyboardAvoidingView } from './KeyboardAvoidingView';
 import { useSheetBottomPadding } from './useSheetBottomPadding';
 import { formatRecordDate, localDateISO } from '../utils/date';
+import { recentMeals } from '../utils/meals';
 import {
   analyzeFoodFromText,
   analyzeFoodFromImage,
@@ -87,7 +88,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
   editMeal = null,
   logDate,
 }) => {
-  const { logMeal, updateMeal } = useFitnessApp();
+  const { logMeal, updateMeal, meals } = useFitnessApp();
   // Set when a new meal goes to an earlier day ("Yesterday", "25 Nov"); null for today.
   const pastDayLabel = !editMeal && logDate && logDate < localDateISO() ? formatRecordDate(logDate).label : null;
   const showToast = useHisabAction('showToast');
@@ -116,6 +117,27 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
   const scanIdRef = useRef(0);
 
   const isEditing = Boolean(editMeal);
+  // The person's own recent meals, to log the same food again with one tap.
+  const recent = useMemo(
+    () => (isEditing ? [] : recentMeals(meals, 6, logDate || localDateISO())),
+    [meals, isEditing, logDate],
+  );
+  const handleSelectRecent = (meal: FoodMealLog) => {
+    setCapturedPhotoUri(meal.imageUri || null);
+    setSelectedMealType(meal.mealType);
+    setSource(meal.source || 'manual');
+    showResult({
+      name: meal.name,
+      portion: meal.portion || '1 serving',
+      calories: meal.calories,
+      protein: meal.protein,
+      carbs: meal.carbs,
+      fats: meal.fats,
+      confidenceScore: meal.confidenceScore ?? 100,
+      detectedItems: meal.detectedItems || [],
+      imageUri: meal.imageUri,
+    });
+  };
 
   /** Shows a result (from a scan, a preset, a typed correction or a saved meal) in the editable form. */
   const showResult = (res: FoodAnalysisResult) => {
@@ -484,6 +506,32 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
+            {/* YOUR RECENT MEALS: log the same food again */}
+            {!analysisResult && recent.length > 0 && (
+              <View style={styles.recentBox}>
+                <Text style={[styles.sectionHeading, styles.recentHeading]}>Eat this again?</Text>
+                {recent.map(meal => (
+                  <TouchableOpacity
+                    key={meal.id}
+                    style={styles.recentRow}
+                    onPress={() => handleSelectRecent(meal)}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Log ${meal.name} again, ${meal.calories} kcal`}
+                  >
+                    <Text style={styles.recentEmoji}>{MEAL_EMOJI[meal.mealType] || '🍽️'}</Text>
+                    <View style={styles.recentText}>
+                      <Text style={styles.recentName} numberOfLines={1}>{meal.name}</Text>
+                      <Text style={styles.recentMeta} numberOfLines={1}>
+                        {meal.portion} · {meal.calories} kcal · {meal.protein} g protein
+                      </Text>
+                    </View>
+                    <AppIcon name="plus" size={16} color={theme.primary} />
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
+
             {/* PHOTO SCAN TAB */}
             {activeTab === 'photo' && !analysisResult && (
               <View>
@@ -1114,6 +1162,40 @@ const makeStyles = (t: AppTheme) => {
       color: t.primary,
       fontSize: 13,
       fontWeight: '700',
+    },
+    recentBox: {
+      marginBottom: 14,
+    },
+    recentHeading: {
+      marginTop: 4,
+    },
+    recentRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      backgroundColor: t.surface,
+      borderWidth: 1,
+      borderColor: line,
+      borderRadius: 12,
+      paddingVertical: 10,
+      paddingHorizontal: 12,
+      marginBottom: 6,
+    },
+    recentEmoji: {
+      fontSize: 18,
+    },
+    recentText: {
+      flex: 1,
+    },
+    recentName: {
+      color: t.text,
+      fontSize: 14,
+      fontWeight: '700',
+    },
+    recentMeta: {
+      color: t.muted,
+      fontSize: 12,
+      marginTop: 2,
     },
     chipsRow: {
       flexDirection: 'row',

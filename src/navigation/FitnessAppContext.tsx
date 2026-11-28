@@ -20,6 +20,7 @@ import { AppThemeName } from '../theme/appTheme';
 import { CoachContext, CoachReply, generateFitnessAdviceWithGemini } from '../services/geminiAiService';
 import { localDateISO, nextStreakDays } from '../utils/date';
 import { addWater } from '../utils/water';
+import { copyMealsToDay } from '../utils/meals';
 import { useTodayISO } from '../hooks/useTodayISO';
 import { useHisabAction } from './HisabAppContext';
 import { useStableCallbacks } from '../hooks/useStableCallbacks';
@@ -67,6 +68,8 @@ interface FitnessContextType {
   /** Adds water to today, or to `date` (YYYY-MM-DD) for an earlier day. A negative amount removes. */
   logWater: (amountMl: number, date?: string) => Promise<void>;
   logMeal: (meal: Omit<FoodMealLog, 'id' | 'date'> & { date?: string }) => Promise<void>;
+  /** Logs copies of earlier meals on `date` (YYYY-MM-DD) in one go. */
+  copyMealsTo: (source: FoodMealLog[], date: string) => Promise<void>;
   updateMeal: (mealId: string, changes: Partial<Omit<FoodMealLog, 'id'>>) => Promise<void>;
   deleteMeal: (mealId: string) => Promise<void>;
   updateSplitDay: (dayIndex: number, updatedDay: Partial<WorkoutSplitDay>) => Promise<void>;
@@ -797,6 +800,13 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
     await persist('MEALS', nextList);
   };
 
+  const copyMealsTo = async (source: FoodMealLog[], date: string) => {
+    if (!source.length) return;
+    const nextList = [...copyMealsToDay(source, date), ...meals];
+    setMeals(nextList);
+    await persist('MEALS', nextList);
+  };
+
   const updateMeal = async (mealId: string, changes: Partial<Omit<FoodMealLog, 'id'>>) => {
     const nextList = meals.map((m) => (m.id === mealId ? { ...m, ...changes } : m));
     setMeals(nextList);
@@ -925,6 +935,7 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
     logMeasurement,
     logWater,
     logMeal,
+    copyMealsTo,
     updateMeal,
     deleteMeal,
     updateSplitDay,
