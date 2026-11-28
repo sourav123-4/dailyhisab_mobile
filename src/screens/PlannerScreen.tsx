@@ -31,6 +31,7 @@ export const PlannerScreen = React.memo(function PlannerScreen({
   addRecurring,
   toggleRecurring,
   removeRecurring,
+  toggleRecurringAutoAdd = () => undefined,
   getCreditCardSpend,
   insights = [],
   events = [],
@@ -51,6 +52,7 @@ export const PlannerScreen = React.memo(function PlannerScreen({
   addRecurring: () => void;
   toggleRecurring: (id: string) => void;
   removeRecurring: (id: string) => void;
+  toggleRecurringAutoAdd?: (id: string) => void;
   getCreditCardSpend: (cardId: string) => number;
   insights?: FinanceInsight[];
   events?: BillCalendarEvent[];
@@ -580,6 +582,22 @@ export const PlannerScreen = React.memo(function PlannerScreen({
                         {rule.active ? 'Pause Rule' : 'Resume Rule'}
                       </Text>
                     </TouchableOpacity>
+
+                    {rule.frequency === 'monthly' ? (
+                      <TouchableOpacity
+                        onPress={() => toggleRecurringAutoAdd(rule.id)}
+                        activeOpacity={0.8}
+                        accessibilityRole="switch"
+                        accessibilityState={{ checked: Boolean(rule.autoAdd) }}
+                        accessibilityLabel={`Add ${rule.title} by itself on the due day`}
+                        style={[styles.quickActionBtn, { backgroundColor: rule.autoAdd ? theme.primarySoft : theme.surfaceAlt, borderColor: rule.autoAdd ? theme.primary : theme.border }]}
+                      >
+                        <AppIcon name={rule.autoAdd ? 'check' : 'clock'} size={12} color={rule.autoAdd ? theme.primary : theme.text} />
+                        <Text style={[styles.quickActionText, { color: rule.autoAdd ? theme.primary : theme.text }]}>
+                          {rule.autoAdd ? 'Auto-add on' : 'Auto-add off'}
+                        </Text>
+                      </TouchableOpacity>
+                    ) : null}
 
                     <TouchableOpacity
                       onPress={() => confirmDelete(`recurring payment "${rule.title}"`, () => removeRecurring(rule.id))}

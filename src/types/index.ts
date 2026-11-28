@@ -89,6 +89,10 @@ export type RecurringRule = {
   frequency: Frequency;
   dayOfMonth: number;
   active: boolean;
+  /** Add the entry to the ledger by itself on the due day (monthly rules). */
+  autoAdd?: boolean;
+  /** Month (YYYY-MM) the rule last added its entry, so it is added once a month at most. */
+  lastAddedMonth?: string;
 };
 
 export type CreditCard = {

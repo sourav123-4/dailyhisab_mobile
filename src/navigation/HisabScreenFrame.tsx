@@ -182,6 +182,7 @@ function renderHisabTabScreen(app: HisabAppContextType, tab: Tab, openHisabTab: 
           addRecurring={app.addRecurring}
           toggleRecurring={app.toggleRecurring}
           removeRecurring={app.removeRecurring}
+          toggleRecurringAutoAdd={app.toggleRecurringAutoAdd}
           getCreditCardSpend={app.getCreditCardSpend}
           insights={app.monthlyInsights}
           events={app.billCalendarEvents}

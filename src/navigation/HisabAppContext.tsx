@@ -84,6 +84,8 @@ import { groqChatViaProxy, transcribeAudioFile, isAiProxyAvailable } from '../se
 import { normalizeAppLock, shouldRelockAfter } from '../services/appLock';
 import { loadStateSecrets, splitStateSecrets } from '../services/secureStorage';
 import { onReminderTapped, syncDueReminders } from '../services/dueReminders';
+import { dueRecurringEntries } from '../utils/recurringAuto';
+import { useTodayISO } from '../hooks/useTodayISO';
 import { readState, writeState } from '../services/stateStore';
 import { parseQuickAction, QuickAction } from '../utils/quickActions';
 import { useAppMode } from './AppModeContext';
@@ -248,6 +250,8 @@ export type HisabAppContextType = {
   addRecurring: (customPayload?: any) => void;
   toggleRecurring: (id: string) => void;
   removeRecurring: (id: string) => void;
+  /** Turns "add the entry by itself on the due day" on or off for a recurring rule. */
+  toggleRecurringAutoAdd: (id: string) => void;
   getCreditCardSpend: (cardId: string, monthYear?: string) => number;
   monthlyInsights: FinanceInsight[];
   billCalendarEvents: BillCalendarEvent[];
@@ -2107,6 +2111,8 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
         frequency: (form.recFreq as Frequency) || 'monthly',
         dayOfMonth: clampDay(numeric(form.recDay || 1)),
         active: true,
+        // New monthly rules add their entry by themselves on the due day; it can be turned off.
+        autoAdd: ((form.recFreq as Frequency) || 'monthly') === 'monthly',
       }, ...current.recurringRules],
     }));
     setForm(current => ({ ...current, recTitle: '', recAmount: '', recDay: '', recCategory: '', recType: '', recPay: '', recFreq: '' }));
@@ -2136,6 +2142,22 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     showToast({
       title: rule?.active ? 'Rule Paused' : 'Rule Resumed',
       message: `"${rule?.title}" is now ${rule?.active ? 'paused' : 'active'}`,
+      type: 'info',
+    });
+  }
+
+  function toggleRecurringAutoAdd(id: string) {
+    const rule = state.recurringRules.find(r => r.id === id);
+    if (!rule) return;
+    const autoAdd = !rule.autoAdd;
+    // Turned on after this month's due day, the entry is added right away, unless an entry with
+    // the same title and amount is already in this month's hisab.
+    patch(current => ({ recurringRules: current.recurringRules.map(r => (r.id === id ? { ...r, autoAdd } : r)) }));
+    showToast({
+      title: autoAdd ? 'Auto-add on' : 'Auto-add off',
+      message: autoAdd
+        ? `"${rule.title}" will be added to your hisab on day ${rule.dayOfMonth} every month`
+        : `"${rule.title}" will no longer be added by itself`,
       type: 'info',
     });
   }
@@ -2638,6 +2660,30 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
 
   useEffect(() => onReminderTapped(openTab), [openTab]);
 
+  // Recurring bills with auto-add go into the ledger on their due day. Waits for the cloud copy
+  // when signed in, so an entry already added on another phone is seen and not doubled.
+  const todayISO = useTodayISO();
+  const cloudSettled = localOnly || !user || user.isAnonymous || cloudHydrated;
+  useEffect(() => {
+    if (!loaded || !cloudSettled) return;
+    const { entries, doneRuleIds } = dueRecurringEntries(state.recurringRules || [], state.transactions, todayISO);
+    if (!doneRuleIds.length) return;
+    const month = todayISO.slice(0, 7);
+    const done = new Set(doneRuleIds);
+    patch(current => ({
+      recurringRules: current.recurringRules.map(r => (done.has(r.id) ? { ...r, lastAddedMonth: month } : r)),
+    }));
+    if (entries.length) {
+      addTransactions(
+        entries.map(e => ({ ...e, id: uid() })),
+        entries.length === 1
+          ? `Recurring: ${entries[0].title} added`
+          : `${entries.length} recurring bills added: ${entries.map(e => e.title).join(', ')}`,
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, cloudSettled, todayISO, state.recurringRules]);
+
   // Home-screen quick actions (long-press the app icon) arrive as dailyhisab:// links. They are held
   // until the app is loaded, unlocked and signed in, then open the matching screen.
   const { setAppMode } = useAppMode();
@@ -2785,6 +2831,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     addRecurring,
     toggleRecurring,
     removeRecurring,
+    toggleRecurringAutoAdd,
     getCreditCardSpend,
     monthlyInsights,
     billCalendarEvents,
