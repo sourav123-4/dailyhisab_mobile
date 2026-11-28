@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useFitnessApp } from '../navigation/FitnessAppContext';
 import { useAppTheme } from '../theme/appTheme';
@@ -10,6 +10,8 @@ import { BodyProfileModal } from '../components/BodyProfileModal';
 import { WorkoutSetupModal } from '../components/WorkoutSetupModal';
 import { AppIcon, IconName } from '../components/AppIcon';
 import { describeSetup } from '../utils/workoutPlanner';
+import { fitnessRemindersActive, toggleFitnessReminders } from '../services/fitnessReminders';
+import { PROTEIN_HOUR, WORKOUT_HOUR } from '../utils/fitnessReminderPlan';
 
 const GOAL_LABEL: Record<string, string> = {
   weight_gain: 'Gain weight & muscle',
@@ -75,6 +77,21 @@ export const ProfileScreen = () => {
   const [editingBody, setEditingBody] = useState(false);
   const [setupVisible, setSetupVisible] = useState(false);
   const [pinSetupMode, setPinSetupMode] = useState<PinSetupMode | null>(null);
+  const [remindersOn, setRemindersOn] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    fitnessRemindersActive().then(on => { if (alive) setRemindersOn(on); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
+  const flipReminders = async () => {
+    const next = !remindersOn;
+    setRemindersOn(next);
+    const result = await toggleFitnessReminders(next);
+    setRemindersOn(result);
+    if (next && !result) {
+      Alert.alert('Notifications are off', 'Allow notifications for Wellth in your phone settings to get workout and protein reminders.');
+    }
+  };
 
   const displayName = profile.name || user?.displayName || 'You';
   const displayEmail = user?.email || profile.email || '';
@@ -170,6 +187,18 @@ export const ProfileScreen = () => {
             title={hasPlan ? describeSetup(profile) : 'No workout plan yet'}
             sub={hasPlan ? `${trainingDays} training days a week · tap to change` : 'Build a plan for home or gym'}
             onPress={() => setSetupVisible(true)}
+            last
+          />
+        </View>
+
+        {/* Reminders */}
+        <Text style={[styles.sectionLabel, { color: theme.subtle }]}>REMINDERS</Text>
+        <View style={card}>
+          <Row
+            icon="bell"
+            title="Workout & protein reminders"
+            sub={`Training days at ${WORKOUT_HOUR} AM, and at ${PROTEIN_HOUR - 12} PM when you're short on protein`}
+            right={<Toggle on={remindersOn} label="Workout and protein reminders" onPress={flipReminders} />}
             last
           />
         </View>

@@ -25,6 +25,8 @@ import { suggestNext } from '../utils/progression';
 import { useTodayISO } from '../hooks/useTodayISO';
 import { useHisabAction } from './HisabAppContext';
 import { useStableCallbacks } from '../hooks/useStableCallbacks';
+import { useAppMode } from './AppModeContext';
+import { onFitnessReminderTapped, syncFitnessReminders } from '../services/fitnessReminders';
 import { LOCAL_DATA_OWNER, scopedStorageKey, TITANFIT_STORAGE_KEYS } from '../services/dataOwner';
 import { readFromCloud, saveToCloud } from '../services/sync';
 
@@ -817,6 +819,31 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
   const totalConsumedProtein = mealsToday.reduce((sum, m) => sum + (m.protein || 0), 0);
   const totalConsumedCarbs = mealsToday.reduce((sum, m) => sum + (m.carbs || 0), 0);
   const totalConsumedFats = mealsToday.reduce((sum, m) => sum + (m.fats || 0), 0);
+
+  // Phone reminders: training days, rest days and tonight's protein nudge. Rebuilt when the plan or
+  // today's food changes; the service skips the work when the schedule comes out the same.
+  const tracksFood = useMemo(() => {
+    const since = localDateISO(new Date(Date.now() - 3 * 24 * 60 * 60 * 1000));
+    return meals.some(m => m.date >= since);
+  }, [meals]);
+  const lastWorkoutDate = profile.lastWorkoutDate;
+  useEffect(() => {
+    if (isLoading || !profile.onboarded) return;
+    syncFitnessReminders({
+      weeklySplit,
+      planStartDate: profile.planStartDate,
+      lastWorkoutDate,
+      proteinTargetG: profile.targetProteinGrams,
+      proteinTodayG: totalConsumedProtein,
+      tracksFood,
+    });
+  }, [isLoading, profile.onboarded, weeklySplit, profile.planStartDate, lastWorkoutDate, profile.targetProteinGrams, totalConsumedProtein, tracksFood, todayISO]);
+
+  // Tapping a TitanFit notification opens TitanFit. A ref, since setAppMode is a new function each render.
+  const { setAppMode } = useAppMode();
+  const setAppModeRef = useRef(setAppMode);
+  setAppModeRef.current = setAppMode;
+  useEffect(() => onFitnessReminderTapped(() => setAppModeRef.current('fitness')), []);
 
   const logMeal = async (mealData: Omit<FoodMealLog, 'id' | 'date'> & { date?: string }) => {
     const today = localDateISO();
