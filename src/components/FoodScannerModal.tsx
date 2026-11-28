@@ -17,12 +17,13 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useFitnessApp } from '../navigation/FitnessAppContext';
-import { useHisabApp } from '../navigation/HisabAppContext';
+import { useHisabAction } from '../navigation/HisabAppContext';
 import { FoodMealLog, MealType } from '../types/fitness';
 import { AppTheme, useAppTheme } from '../theme/appTheme';
 import { AppIcon } from './AppIcon';
 import { KeyboardAvoidingView } from './KeyboardAvoidingView';
 import { useSheetBottomPadding } from './useSheetBottomPadding';
+import { formatRecordDate, localDateISO } from '../utils/date';
 import {
   analyzeFoodFromText,
   analyzeFoodFromImage,
@@ -41,6 +42,8 @@ interface FoodScannerModalProps {
   defaultMealType?: MealType;
   /** A meal that is already logged: the sheet opens on its details so they can be changed. */
   editMeal?: FoodMealLog | null;
+  /** The day (YYYY-MM-DD) a new meal is logged on. Defaults to today; an earlier day adds a missed meal. */
+  logDate?: string;
 }
 
 type MacroKey = 'calories' | 'protein' | 'carbs' | 'fats';
@@ -82,9 +85,12 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
   onClose,
   defaultMealType = 'lunch',
   editMeal = null,
+  logDate,
 }) => {
   const { logMeal, updateMeal } = useFitnessApp();
-  const { showToast } = useHisabApp();
+  // Set when a new meal goes to an earlier day ("Yesterday", "25 Nov"); null for today.
+  const pastDayLabel = !editMeal && logDate && logDate < localDateISO() ? formatRecordDate(logDate).label : null;
+  const showToast = useHisabAction('showToast');
   const theme = useAppTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const sheetBottomPadding = useSheetBottomPadding(12);
@@ -400,12 +406,16 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
     if (editMeal) {
       await updateMeal(editMeal.id, details);
     } else {
-      await logMeal({ ...details, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+      const today = localDateISO();
+      const date = logDate && logDate < today ? logDate : today;
+      // A meal added to an earlier day gets no clock time: the time it is entered is not when it was eaten.
+      const timestamp = date === today ? new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+      await logMeal({ ...details, date, timestamp });
     }
     handleClose();
     showToast({
       type: 'success',
-      title: editMeal ? 'Meal updated' : 'Meal logged',
+      title: editMeal ? 'Meal updated' : pastDayLabel ? `Meal added to ${pastDayLabel}` : 'Meal logged',
       message: `${finalMealName} · ${details.calories} kcal · ${details.protein} g protein`,
     });
   };
@@ -426,9 +436,17 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.headerLeft}>
-              <Text style={styles.headerBadgeText}>{isEditing ? 'EDIT MEAL' : 'LOG FOOD'}</Text>
+              <Text style={styles.headerBadgeText}>
+                {isEditing ? 'EDIT MEAL' : pastDayLabel ? `LOG FOOD · ${pastDayLabel.toUpperCase()}` : 'LOG FOOD'}
+              </Text>
               <Text style={styles.title}>
-                {isEditing ? 'Change this meal' : analysisResult ? 'Check and save' : 'What did you eat?'}
+                {isEditing
+                  ? 'Change this meal'
+                  : analysisResult
+                    ? 'Check and save'
+                    : pastDayLabel
+                      ? `What did you eat ${pastDayLabel === 'Yesterday' ? 'yesterday' : `on ${pastDayLabel}`}?`
+                      : 'What did you eat?'}
               </Text>
             </View>
             <TouchableOpacity style={styles.closeButton} onPress={handleClose} accessibilityLabel="Close">

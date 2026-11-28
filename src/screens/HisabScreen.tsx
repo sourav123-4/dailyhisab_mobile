@@ -18,7 +18,7 @@ import { AppIcon } from '../components/AppIcon';
 import { Button, DatePickerField, Field, money, SelectField } from '../components/UI';
 import { useAppTheme } from '../theme/appTheme';
 import { HisabState, Transaction, TxType } from '../types';
-import { useHisabApp } from '../navigation/HisabAppContext';
+import { useHisabAction } from '../navigation/HisabAppContext';
 import { MonthSwitcher } from '../components/MonthSwitcher';
 import { formatRecordDate, localDateISO, localMonthISO } from '../utils/date';
 import { useSheetBottomPadding } from '../components/useSheetBottomPadding';
@@ -399,7 +399,8 @@ export const HisabScreen = React.memo(function HisabScreen({
 }) {
   const theme = useAppTheme();
   const sheetBottomPadding = useSheetBottomPadding();
-  const { setActiveModalOpen, setPhonePeModalOpen } = useHisabApp();
+  const setActiveModalOpen = useHisabAction('setActiveModalOpen');
+  const setPhonePeModalOpen = useHisabAction('setPhonePeModalOpen');
 
   // Filters State
   const [searchQuery, setSearchQuery] = useState('');

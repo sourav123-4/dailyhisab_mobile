@@ -16,7 +16,7 @@ import { Button, Field, money } from '../components/UI';
 import { HisabPatch, HisabState, Loan } from '../types';
 import { useAppTheme } from '../theme/appTheme';
 import { AppIcon } from '../components/AppIcon';
-import { useHisabApp } from '../navigation/HisabAppContext';
+import { useHisabAction } from '../navigation/HisabAppContext';
 import { isLoanActive } from '../utils/loans';
 import { useSheetBottomPadding } from '../components/useSheetBottomPadding';
 
@@ -39,7 +39,7 @@ export const LoansScreen = React.memo(function LoansScreen({
 }) {
   const theme = useAppTheme();
   const sheetBottomPadding = useSheetBottomPadding();
-  const { setActiveModalOpen } = useHisabApp();
+  const setActiveModalOpen = useHisabAction('setActiveModalOpen');
   const [addModalVisible, setAddModalVisible] = useState(false);
 
   React.useEffect(() => {

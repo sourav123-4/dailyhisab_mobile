@@ -16,7 +16,7 @@ import { AppIcon } from '../components/AppIcon';
 import { formatMonthLabel, formatRecordDate } from '../utils/date';
 import { useAppTheme } from '../theme/appTheme';
 import { HisabState, SalaryRecord } from '../types';
-import { useHisabApp } from '../navigation/HisabAppContext';
+import { useHisabAction } from '../navigation/HisabAppContext';
 import { confirmDelete } from '../utils/confirm';
 import { useSheetBottomPadding } from '../components/useSheetBottomPadding';
 
@@ -42,7 +42,7 @@ export const SalaryScreen = React.memo(function SalaryScreen({
   removeSalary: (id: string) => void;
 }) {
   const theme = useAppTheme();
-  const { setActiveModalOpen } = useHisabApp();
+  const setActiveModalOpen = useHisabAction('setActiveModalOpen');
   const [activeTab, setActiveTab] = useState<SalarySubTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [addModalVisible, setAddModalVisible] = useState(false);

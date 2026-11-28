@@ -12,7 +12,7 @@
       "bundleIdentifier": "com.dailyhisab.mobile",
       "googleServicesFile": "./GoogleService-Info.plist",
       "infoPlist": {
-        "NSMicrophoneUsageDescription": "DailyHisab uses microphone for voice-assisted hisab financial entries and workout logging."
+        "NSMicrophoneUsageDescription": "Wellth uses the microphone for voice entries in Hisab and voice workout logging in TitanFit."
       }
     },
     "android": {
@@ -52,7 +52,7 @@
         "expo-audio",
         {
           "enableBackgroundPlayback": false,
-          "microphonePermission": "DailyHisab uses microphone for voice-assisted hisab financial entries and workout logging."
+          "microphonePermission": "Wellth uses the microphone for voice entries in Hisab and voice workout logging in TitanFit."
         }
       ],
       "expo-asset",
@@ -60,8 +60,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "TitanFit needs access to your photo library to select food and meal photos for macro calculation.",
-          "cameraPermission": "TitanFit needs access to your camera to take photos of your meals to calculate calories, protein, carbs and fats."
+          "photosPermission": "Wellth uses your photo library so you can pick meal photos for calorie and macro estimates.",
+          "cameraPermission": "Wellth uses the camera to scan UPI QR codes and photograph meals for calorie and macro estimates."
         }
       ],
       [
@@ -78,9 +78,18 @@
         }
       ],
       "./plugins/withUpiAppQueries",
+      "./plugins/withQuickActions",
       "./plugins/withAppHardening",
       "expo-video",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "color": "#8b5cf6",
+          "defaultChannel": "dues",
+          "icon": "./assets/android-icon-monochrome.png"
+        }
+      ]
     ]
   }
 }

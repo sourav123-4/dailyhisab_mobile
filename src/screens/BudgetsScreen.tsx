@@ -17,7 +17,7 @@ import { Button, money } from '../components/UI';
 import { CreditCard, HisabPatch, HisabState, SavingsGoal, Transaction } from '../types';
 import { useAppTheme } from '../theme/appTheme';
 import { AppIcon } from '../components/AppIcon';
-import { useHisabApp } from '../navigation/HisabAppContext';
+import { useHisabAction } from '../navigation/HisabAppContext';
 import { PinSetupModal, PinSetupMode } from '../components/PinSetupModal';
 import appConfig from '../../app.json';
 import { useSheetBottomPadding } from '../components/useSheetBottomPadding';
@@ -90,7 +90,8 @@ export const BudgetsScreen = React.memo(function BudgetsScreen({
   logoutUser: () => void;
 }) {
   const theme = useAppTheme();
-  const { setActiveModalOpen, setAppLockPin } = useHisabApp();
+  const setActiveModalOpen = useHisabAction('setActiveModalOpen');
+  const setAppLockPin = useHisabAction('setAppLockPin');
   const [pinSetupMode, setPinSetupMode] = useState<PinSetupMode | null>(null);
   const [biometricAvailable, setBiometricAvailable] = useState(true);
   const [activeSheet, setActiveSheet] = useState<null | 'appearance' | 'security' | 'budgets' | 'backup'>(null);

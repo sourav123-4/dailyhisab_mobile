@@ -16,7 +16,7 @@ import { Button, Field, money } from '../components/UI';
 import { AppIcon } from '../components/AppIcon';
 import { useAppTheme } from '../theme/appTheme';
 import { HisabPatch, HisabState, Investment } from '../types';
-import { useHisabApp } from '../navigation/HisabAppContext';
+import { useHisabAction } from '../navigation/HisabAppContext';
 import { localMonthISO } from '../utils/date';
 import { useSheetBottomPadding } from '../components/useSheetBottomPadding';
 
@@ -41,7 +41,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
 }) {
   const theme = useAppTheme();
   const sheetBottomPadding = useSheetBottomPadding();
-  const { setActiveModalOpen } = useHisabApp();
+  const setActiveModalOpen = useHisabAction('setActiveModalOpen');
   const thisMonth = currentMonth || localMonthISO();
   const [addModalVisible, setAddModalVisible] = useState(false);
 

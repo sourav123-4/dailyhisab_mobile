@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Switch,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -10,6 +11,7 @@ import { useAppTheme } from '../theme/appTheme';
 import { HisabState, Tab } from '../types';
 import { AppIcon, IconName } from '../components/AppIcon';
 import { isLoanActive } from '../utils/loans';
+import { getRemindersEnabled, setRemindersEnabled, syncDueReminders } from '../services/dueReminders';
 
 const NOTIFS_READ_KEY = 'dailyhisab.notifications.read.v1';
 const NOTIFS_DISMISSED_KEY = 'dailyhisab.notifications.dismissed.v1';
@@ -253,6 +255,19 @@ export const NotificationsScreen = React.memo(function NotificationsScreen({
       }));
   }, [generatedNotifications, dismissedIds, readIds]);
 
+  const [phoneReminders, setPhoneReminders] = useState<boolean | null>(null);
+  useEffect(() => {
+    let alive = true;
+    getRemindersEnabled().then(v => { if (alive) setPhoneReminders(v); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
+  const togglePhoneReminders = async (next: boolean) => {
+    setPhoneReminders(next);
+    const result = await setRemindersEnabled(next).catch(() => false);
+    setPhoneReminders(result);
+    if (result && state) syncDueReminders(state);
+  };
+
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   useEffect(() => {
@@ -379,6 +394,27 @@ export const NotificationsScreen = React.memo(function NotificationsScreen({
             </Text>
           </TouchableOpacity>
         )}
+      </View>
+
+      {/* Phone reminders: real notifications for dues, even when the app is closed */}
+      <View
+        style={[
+          styles.reminderRow,
+          { backgroundColor: theme.surfaceAlt || 'rgba(255,255,255,0.04)', borderColor: theme.borderSoft || theme.border },
+        ]}
+      >
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.summaryTitle, { color: theme.text }]}>Phone reminders</Text>
+          <Text style={[styles.summarySubtitle, { color: theme.subtle }]}>
+            EMI, SIP, card bills and Udhar — the day before and on the due date, 9 AM
+          </Text>
+        </View>
+        <Switch
+          value={phoneReminders === true}
+          onValueChange={togglePhoneReminders}
+          trackColor={{ true: theme.primary, false: theme.borderSoft || '#334155' }}
+          thumbColor="#ffffff"
+        />
       </View>
 
       {/* 2. Filter Pills Bar */}
@@ -595,6 +631,16 @@ export const NotificationsScreen = React.memo(function NotificationsScreen({
 });
 
 const styles = StyleSheet.create({
+  reminderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginBottom: 12,
+  },
   container: {
     gap: 14,
     paddingBottom: 24,

@@ -20,7 +20,8 @@ import { AppThemeName } from '../theme/appTheme';
 import { CoachContext, CoachReply, generateFitnessAdviceWithGemini } from '../services/geminiAiService';
 import { localDateISO, nextStreakDays } from '../utils/date';
 import { useTodayISO } from '../hooks/useTodayISO';
-import { useHisabApp } from './HisabAppContext';
+import { useHisabAction } from './HisabAppContext';
+import { useStableCallbacks } from '../hooks/useStableCallbacks';
 import { LOCAL_DATA_OWNER, scopedStorageKey, TITANFIT_STORAGE_KEYS } from '../services/dataOwner';
 import { readFromCloud, saveToCloud } from '../services/sync';
 
@@ -207,7 +208,7 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
   const [bodyMeasurements, setBodyMeasurements] = useState<BodyMeasurement[]>(DEFAULT_MEASUREMENTS);
   const [activeWorkout, setActiveWorkout] = useState<WorkoutSession | null>(null);
   const todayISO = useTodayISO();
-  const { showToast } = useHisabApp();
+  const showToast = useHisabAction('showToast');
   const [aiChatHistory, setAiChatHistory] = useState<AIChatMessage[]>(DEFAULT_AI_MESSAGES);
   const [meals, setMeals] = useState<FoodMealLog[]>(DEFAULT_TODAY_MEALS);
   const [themeName, setThemeNameState] = useState<AppThemeName>('cyber');
@@ -775,7 +776,8 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
     });
   };
 
-  const mealsToday = meals.filter((m) => m.date === todayISO);
+  // Memoized: a new array every render would invalidate the context value and re-render every screen.
+  const mealsToday = useMemo(() => meals.filter((m) => m.date === todayISO), [meals, todayISO]);
 
   const totalConsumedCalories = mealsToday.reduce((sum, m) => sum + (m.calories || 0), 0);
   const totalConsumedProtein = mealsToday.reduce((sum, m) => sum + (m.protein || 0), 0);
@@ -909,58 +911,62 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
     await AsyncStorage.removeItem(STORAGE_KEYS.AUTH);
   };
 
+  const actions = useStableCallbacks({
+    setThemeName,
+    updateProfile,
+    startWorkout,
+    addExerciseToActiveWorkout,
+    logSetToActiveWorkout,
+    deleteSetFromActiveWorkout,
+    finishActiveWorkout,
+    cancelActiveWorkout,
+    logWeight,
+    logMeasurement,
+    logWater,
+    logMeal,
+    updateMeal,
+    deleteMeal,
+    updateSplitDay,
+    replaceWeeklySplit,
+    sendAICoachQuery,
+    clearAIChat,
+    triggerRestTimer,
+    clearRestTimer,
+    claimDailyStreak,
+    loginGuest,
+    logout,
+    setPlanSetupRequested,
+    resetFitnessData,
+  });
+
+  const value = useMemo<FitnessContextType>(() => ({
+    profile,
+    exercises: EXERCISES_DATABASE,
+    weeklySplit,
+    workoutHistory,
+    weightHistory,
+    bodyMeasurements,
+    activeWorkout,
+    aiChatHistory,
+    themeName,
+    isOnline,
+    isLoading,
+    isAuthenticated,
+    activeRestTimer,
+    meals,
+    mealsToday,
+    totalConsumedCalories,
+    totalConsumedProtein,
+    totalConsumedCarbs,
+    totalConsumedFats,
+    cloudChecked,
+    hasHistory,
+    planSetupRequested,
+    ...actions,
+  }), [actions, profile, weeklySplit, workoutHistory, weightHistory, bodyMeasurements, activeWorkout, aiChatHistory, themeName, isOnline, isLoading, isAuthenticated, activeRestTimer, meals, mealsToday, totalConsumedCalories, totalConsumedProtein, totalConsumedCarbs, totalConsumedFats, cloudChecked, hasHistory, planSetupRequested]);
+
   return (
-    <FitnessContext.Provider
-      value={{
-        profile,
-        exercises: EXERCISES_DATABASE,
-        weeklySplit,
-        workoutHistory,
-        weightHistory,
-        bodyMeasurements,
-        activeWorkout,
-        aiChatHistory,
-        themeName,
-        isOnline,
-        isLoading,
-        isAuthenticated,
-        activeRestTimer,
-        meals,
-        mealsToday,
-        totalConsumedCalories,
-        totalConsumedProtein,
-        totalConsumedCarbs,
-        totalConsumedFats,
-        setThemeName,
-        updateProfile,
-        startWorkout,
-        addExerciseToActiveWorkout,
-        logSetToActiveWorkout,
-        deleteSetFromActiveWorkout,
-        finishActiveWorkout,
-        cancelActiveWorkout,
-        logWeight,
-        logMeasurement,
-        logWater,
-        logMeal,
-        updateMeal,
-        deleteMeal,
-        updateSplitDay,
-        replaceWeeklySplit,
-        sendAICoachQuery,
-        clearAIChat,
-        triggerRestTimer,
-        clearRestTimer,
-        claimDailyStreak,
-        loginGuest,
-        logout,
-        cloudChecked,
-        hasHistory,
-        planSetupRequested,
-        setPlanSetupRequested,
-        resetFitnessData,
-      }}
-    >
+    <FitnessContext.Provider value={value}>
       {children}
     </FitnessContext.Provider>
   );

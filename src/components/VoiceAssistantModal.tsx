@@ -120,13 +120,13 @@ export const VoiceAssistantModal = React.memo(function VoiceAssistantModal({
               toValue: max,
               duration,
               easing: Easing.inOut(Easing.quad),
-              useNativeDriver: false,
+              useNativeDriver: true,
             }),
             Animated.timing(anim, {
               toValue: min,
               duration,
               easing: Easing.inOut(Easing.quad),
-              useNativeDriver: false,
+              useNativeDriver: true,
             }),
           ])
         );
@@ -433,12 +433,12 @@ export const VoiceAssistantModal = React.memo(function VoiceAssistantModal({
               {/* Equalizer Sound Wave Bars when Recording */}
               {isRecording ? (
                 <View style={styles.equalizerRow}>
-                  <Animated.View style={[styles.equalizerBar, { height: bar1, backgroundColor: '#ef4444' }]} />
-                  <Animated.View style={[styles.equalizerBar, { height: bar2, backgroundColor: '#ef4444' }]} />
-                  <Animated.View style={[styles.equalizerBar, { height: bar3, backgroundColor: '#ef4444' }]} />
-                  <Animated.View style={[styles.equalizerBar, { height: bar4, backgroundColor: '#ef4444' }]} />
-                  <Animated.View style={[styles.equalizerBar, { height: bar5, backgroundColor: '#ef4444' }]} />
-                  <Animated.View style={[styles.equalizerBar, { height: bar6, backgroundColor: '#ef4444' }]} />
+                  <Animated.View style={[styles.equalizerBar, { height: 42, transform: [{ scaleY: Animated.divide(bar1, 42) }], backgroundColor: '#ef4444' }]} />
+                  <Animated.View style={[styles.equalizerBar, { height: 42, transform: [{ scaleY: Animated.divide(bar2, 42) }], backgroundColor: '#ef4444' }]} />
+                  <Animated.View style={[styles.equalizerBar, { height: 42, transform: [{ scaleY: Animated.divide(bar3, 42) }], backgroundColor: '#ef4444' }]} />
+                  <Animated.View style={[styles.equalizerBar, { height: 42, transform: [{ scaleY: Animated.divide(bar4, 42) }], backgroundColor: '#ef4444' }]} />
+                  <Animated.View style={[styles.equalizerBar, { height: 42, transform: [{ scaleY: Animated.divide(bar5, 42) }], backgroundColor: '#ef4444' }]} />
+                  <Animated.View style={[styles.equalizerBar, { height: 42, transform: [{ scaleY: Animated.divide(bar6, 42) }], backgroundColor: '#ef4444' }]} />
                   <Animated.View style={[styles.equalizerBar, { height: bar7, backgroundColor: '#ef4444' }]} />
                 </View>
               ) : null}

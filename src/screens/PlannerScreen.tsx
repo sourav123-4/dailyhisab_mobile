@@ -15,7 +15,7 @@ import { Button, Card, ChipRow, DatePickerField, Empty, Field, money } from '../
 import { BillCalendarEvent, CreditCard, FinanceInsight, HisabState, SavingsGoal } from '../types';
 import { useAppTheme } from '../theme/appTheme';
 import { AppIcon, IconName } from '../components/AppIcon';
-import { useHisabApp } from '../navigation/HisabAppContext';
+import { useHisabAction } from '../navigation/HisabAppContext';
 import { confirmDelete } from '../utils/confirm';
 import { useSheetBottomPadding } from '../components/useSheetBottomPadding';
 
@@ -64,7 +64,7 @@ export const PlannerScreen = React.memo(function PlannerScreen({
 }) {
   const theme = useAppTheme();
   const sheetBottomPadding = useSheetBottomPadding();
-  const { setActiveModalOpen } = useHisabApp();
+  const setActiveModalOpen = useHisabAction('setActiveModalOpen');
   const [activeSection, setActiveSection] = useState<PlannerSection>('calendar');
   const [goalModalVisible, setGoalModalVisible] = useState(false);
   const [recModalVisible, setRecModalVisible] = useState(false);

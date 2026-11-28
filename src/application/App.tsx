@@ -6,7 +6,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { enableScreens } from 'react-native-screens';
 
-import { HisabAppProvider, useHisabApp } from '../navigation/HisabAppContext';
+import { HisabAppProvider, useHisabSelector } from '../navigation/HisabAppContext';
 import { FitnessAppProvider, useFitnessApp } from '../navigation/FitnessAppContext';
 import { AppModeProvider } from '../navigation/AppModeContext';
 import { AppThemeProvider, useAppTheme } from '../theme/appTheme';
@@ -55,11 +55,12 @@ const ThemedAppShell = React.memo(function ThemedAppShell() {
 
 const ThemedAppContainer = () => {
   const fitness = useFitnessApp();
-  const hisab = useHisabApp();
+  const hisabTheme = useHisabSelector(app => app.theme);
+  const hisabLoaded = useHisabSelector(app => app.loaded);
 
-  // One theme for the whole app, so TitanFit matches Daily Hisab.
-  const activeThemeName = hisab.theme || 'midnight';
-  const ready = hisab.loaded && !fitness.isLoading;
+  // One theme for the whole app, so TitanFit matches Hisab.
+  const activeThemeName = hisabTheme || 'midnight';
+  const ready = hisabLoaded && !fitness.isLoading;
 
   useEffect(() => {
     if (ready) SplashScreen.hide();
@@ -75,7 +76,10 @@ const ThemedAppContainer = () => {
 // TitanFit data follows the signed-in account; the provider is memoized, so Hisab updates
 // that keep the same owner don't re-render it.
 const FitnessForCurrentAccount = ({ children }: { children: React.ReactNode }) => {
-  const { dataOwner, loaded, cloudOwnerReady, localOnly } = useHisabApp();
+  const dataOwner = useHisabSelector(app => app.dataOwner);
+  const loaded = useHisabSelector(app => app.loaded);
+  const cloudOwnerReady = useHisabSelector(app => app.cloudOwnerReady);
+  const localOnly = useHisabSelector(app => app.localOnly);
   return (
     <FitnessAppProvider owner={dataOwner} ready={loaded} cloudReady={cloudOwnerReady && !localOnly}>
       {children}

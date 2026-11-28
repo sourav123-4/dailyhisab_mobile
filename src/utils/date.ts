@@ -5,6 +5,12 @@ const pad = (value: number) => String(value).padStart(2, '0');
 export const localDateISO = (date: Date = new Date()) =>
   `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 
+/** The YYYY-MM-DD date `days` days after `dateStr` (negative goes back), on the local calendar. */
+export function shiftDateISO(dateStr: string, days: number) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return localDateISO(new Date(y, m - 1, d + days));
+}
+
 export const localMonthISO = (date: Date = new Date()) =>
   `${date.getFullYear()}-${pad(date.getMonth() + 1)}`;
 

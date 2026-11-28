@@ -14,7 +14,7 @@ import { KeyboardAvoidingView } from './KeyboardAvoidingView';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme } from '../theme/appTheme';
 import { useFitnessApp } from '../navigation/FitnessAppContext';
-import { useHisabApp } from '../navigation/HisabAppContext';
+import { useHisabAction, useHisabSelector } from '../navigation/HisabAppContext';
 import type { ActivityLevel, Difficulty, UserProfile, WeightGoal } from '../types/fitness';
 import { dailyTargetsForGoal } from '../utils/musclePlan';
 import { AppIcon } from './AppIcon';
@@ -74,7 +74,9 @@ export function BodyProfileModal({ visible, onClose }: { visible: boolean; onClo
   const theme = useAppTheme();
   const insets = useSafeAreaInsets();
   const { profile, updateProfile, logWeight } = useFitnessApp();
-  const { saveProfile, user, localOnly } = useHisabApp();
+  const saveProfile = useHisabAction('saveProfile');
+  const user = useHisabSelector(app => app.user);
+  const localOnly = useHisabSelector(app => app.localOnly);
   const [draft, setDraft] = useState<Draft>(() => draftFrom(profile));
   const [updateTargets, setUpdateTargets] = useState(true);
 

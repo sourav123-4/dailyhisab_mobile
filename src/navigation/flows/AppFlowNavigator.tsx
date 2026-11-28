@@ -10,7 +10,7 @@ import { WeightTrackerScreen } from '../../screens/WeightTrackerScreen';
 import { AICoachScreen } from '../../screens/AICoachScreen';
 import { ProfileScreen } from '../../screens/ProfileScreen';
 import { ActiveWorkoutScreen } from '../../screens/ActiveWorkoutScreen';
-import { useHisabApp } from '../HisabAppContext';
+import { useHisabAction, useHisabSelector } from '../HisabAppContext';
 import { HisabScreenFrame } from '../HisabScreenFrame';
 import { SecurityLockModal } from '../../components/SecurityLockModal';
 import { Tab } from '../../types';
@@ -29,7 +29,16 @@ const TabNav = createBottomTabNavigator<MainTabParamList>();
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 function TitanFitTabsNavigator({ navigation }: { navigation: any }) {
-  const hisab = useHisabApp();
+  // Only the fields used here: Hisab edits must not re-render the fitness tabs.
+  const hisab = {
+    user: useHisabSelector(app => app.user),
+    activeTab: useHisabSelector(app => app.activeTab),
+    modules: useHisabSelector(app => app.modules),
+    localOnly: useHisabSelector(app => app.localOnly),
+    openTab: useHisabAction('openTab'),
+    openAuth: useHisabAction('openAuth'),
+    logoutUser: useHisabAction('logoutUser'),
+  };
   const { setAppMode } = useAppMode();
   const { activeWorkout, startWorkout, weeklySplit, profile } = useFitnessApp();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -131,7 +140,8 @@ function TitanFitTabsNavigator({ navigation }: { navigation: any }) {
 }
 
 function DailyHisabFrame() {
-  const { activeTab, setCurrentTab } = useHisabApp();
+  const activeTab = useHisabSelector(app => app.activeTab);
+  const setCurrentTab = useHisabAction('setCurrentTab');
 
   const navigate = useCallback(
     (routeName: string) => {
@@ -148,7 +158,7 @@ function DailyHisabFrame() {
 /** TitanFit proper once the person has set up their profile; onboarding (or a restore check) before that. */
 function TitanFitGate() {
   const theme = useAppTheme();
-  const hisab = useHisabApp();
+  const accountDisplayName = useHisabSelector(app => app.user?.displayName as string | undefined);
   const { profile, isLoading, cloudChecked } = useFitnessApp();
 
   if (!profile.onboarded) {
@@ -161,7 +171,7 @@ function TitanFitGate() {
         </View>
       );
     }
-    const accountName = (hisab.user?.displayName || '').trim();
+    const accountName = (accountDisplayName || '').trim();
     return <FitnessOnboardingScreen accountName={accountName} />;
   }
 
@@ -179,16 +189,14 @@ function TitanFitGate() {
 
 export default function AppFlowNavigator() {
   const { appMode } = useAppMode();
-  const {
-    isLocked,
-    securityPin,
-    biometricEnabled,
-    unlock,
-    shouldShowAuthGate,
-    upgradePinHash,
-    resetAppLockAfterVerification,
-    eraseLocalDataAndSignOut,
-  } = useHisabApp();
+  const isLocked = useHisabSelector(app => app.isLocked);
+  const securityPin = useHisabSelector(app => app.securityPin);
+  const biometricEnabled = useHisabSelector(app => app.biometricEnabled);
+  const shouldShowAuthGate = useHisabSelector(app => app.shouldShowAuthGate);
+  const unlock = useHisabAction('unlock');
+  const upgradePinHash = useHisabAction('upgradePinHash');
+  const resetAppLockAfterVerification = useHisabAction('resetAppLockAfterVerification');
+  const eraseLocalDataAndSignOut = useHisabAction('eraseLocalDataAndSignOut');
 
   return (
     <View style={styles.rootContainer}>

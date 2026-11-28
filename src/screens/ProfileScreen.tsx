@@ -3,7 +3,7 @@ import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'rea
 import { useFitnessApp } from '../navigation/FitnessAppContext';
 import { useAppTheme } from '../theme/appTheme';
 import { useAppMode } from '../navigation/AppModeContext';
-import { useHisabApp } from '../navigation/HisabAppContext';
+import { useHisabAction, useHisabSelector } from '../navigation/HisabAppContext';
 import { PinSetupModal, PinSetupMode } from '../components/PinSetupModal';
 import { BodyStatsCard } from '../components/BodyStatsCard';
 import { BodyProfileModal } from '../components/BodyProfileModal';
@@ -62,7 +62,15 @@ export const ProfileScreen = () => {
   const theme = useAppTheme();
   const { setAppMode } = useAppMode();
   const { profile, setThemeName, workoutHistory, weeklySplit, resetFitnessData } = useFitnessApp();
-  const { lock, pinEnabled = false, securityPin, biometricEnabled = true, pinNeedsUpdate, setAppLockPin, patchState, user, localOnly } = useHisabApp();
+  const lock = useHisabAction('lock');
+  const setAppLockPin = useHisabAction('setAppLockPin');
+  const patchState = useHisabAction('patchState');
+  const pinEnabled = useHisabSelector(app => app.pinEnabled) ?? false;
+  const securityPin = useHisabSelector(app => app.securityPin);
+  const biometricEnabled = useHisabSelector(app => app.biometricEnabled) ?? true;
+  const pinNeedsUpdate = useHisabSelector(app => app.pinNeedsUpdate);
+  const user = useHisabSelector(app => app.user);
+  const localOnly = useHisabSelector(app => app.localOnly);
 
   const [editingBody, setEditingBody] = useState(false);
   const [setupVisible, setSetupVisible] = useState(false);

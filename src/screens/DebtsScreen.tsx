@@ -18,7 +18,7 @@ import { DebtPayment, DebtRecord, HisabState } from '../types';
 import { formatRecordDate, localDateISO } from '../utils/date';
 import { useAppTheme } from '../theme/appTheme';
 import { AppIcon } from '../components/AppIcon';
-import { useHisabApp } from '../navigation/HisabAppContext';
+import { useHisabAction } from '../navigation/HisabAppContext';
 import { useSheetBottomPadding } from '../components/useSheetBottomPadding';
 
 export const DebtsScreen = React.memo(function DebtsScreen({
@@ -48,7 +48,7 @@ export const DebtsScreen = React.memo(function DebtsScreen({
 }) {
   const theme = useAppTheme();
   const sheetBottomPadding = useSheetBottomPadding();
-  const { setActiveModalOpen } = useHisabApp();
+  const setActiveModalOpen = useHisabAction('setActiveModalOpen');
   const [addModalVisible, setAddModalVisible] = useState(false);
   // null = adding a new record; otherwise the record being edited
   const [editingId, setEditingId] = useState<string | null>(null);

@@ -57,18 +57,18 @@ export const VoiceWorkoutModal: React.FC<VoiceWorkoutModalProps> = ({
       animLoop = Animated.loop(
         Animated.sequence([
           Animated.parallel([
-            Animated.timing(bar1, { toValue: 32, duration: 250, useNativeDriver: false }),
-            Animated.timing(bar2, { toValue: 12, duration: 250, useNativeDriver: false }),
-            Animated.timing(bar3, { toValue: 42, duration: 250, useNativeDriver: false }),
-            Animated.timing(bar4, { toValue: 36, duration: 250, useNativeDriver: false }),
-            Animated.timing(bar5, { toValue: 16, duration: 250, useNativeDriver: false }),
+            Animated.timing(bar1, { toValue: 32, duration: 250, useNativeDriver: true }),
+            Animated.timing(bar2, { toValue: 12, duration: 250, useNativeDriver: true }),
+            Animated.timing(bar3, { toValue: 42, duration: 250, useNativeDriver: true }),
+            Animated.timing(bar4, { toValue: 36, duration: 250, useNativeDriver: true }),
+            Animated.timing(bar5, { toValue: 16, duration: 250, useNativeDriver: true }),
           ]),
           Animated.parallel([
-            Animated.timing(bar1, { toValue: 10, duration: 250, useNativeDriver: false }),
-            Animated.timing(bar2, { toValue: 30, duration: 250, useNativeDriver: false }),
-            Animated.timing(bar3, { toValue: 14, duration: 250, useNativeDriver: false }),
-            Animated.timing(bar4, { toValue: 18, duration: 250, useNativeDriver: false }),
-            Animated.timing(bar5, { toValue: 38, duration: 250, useNativeDriver: false }),
+            Animated.timing(bar1, { toValue: 10, duration: 250, useNativeDriver: true }),
+            Animated.timing(bar2, { toValue: 30, duration: 250, useNativeDriver: true }),
+            Animated.timing(bar3, { toValue: 14, duration: 250, useNativeDriver: true }),
+            Animated.timing(bar4, { toValue: 18, duration: 250, useNativeDriver: true }),
+            Animated.timing(bar5, { toValue: 38, duration: 250, useNativeDriver: true }),
           ]),
         ])
       );
@@ -136,11 +136,11 @@ export const VoiceWorkoutModal: React.FC<VoiceWorkoutModalProps> = ({
           {/* Voice Wave Visualizer */}
           <View style={[styles.visualizerBox, { backgroundColor: theme.bg }]}>
             <View style={styles.wavesRow}>
-              <Animated.View style={[styles.waveBar, { height: bar1, backgroundColor: theme.primary }]} />
-              <Animated.View style={[styles.waveBar, { height: bar2, backgroundColor: theme.accent }]} />
-              <Animated.View style={[styles.waveBar, { height: bar3, backgroundColor: theme.primary }]} />
-              <Animated.View style={[styles.waveBar, { height: bar4, backgroundColor: theme.accent }]} />
-              <Animated.View style={[styles.waveBar, { height: bar5, backgroundColor: theme.primary }]} />
+              <Animated.View style={[styles.waveBar, { height: 42, transform: [{ scaleY: Animated.divide(bar1, 42) }], backgroundColor: theme.primary }]} />
+              <Animated.View style={[styles.waveBar, { height: 42, transform: [{ scaleY: Animated.divide(bar2, 42) }], backgroundColor: theme.accent }]} />
+              <Animated.View style={[styles.waveBar, { height: 42, transform: [{ scaleY: Animated.divide(bar3, 42) }], backgroundColor: theme.primary }]} />
+              <Animated.View style={[styles.waveBar, { height: 42, transform: [{ scaleY: Animated.divide(bar4, 42) }], backgroundColor: theme.accent }]} />
+              <Animated.View style={[styles.waveBar, { height: 42, transform: [{ scaleY: Animated.divide(bar5, 42) }], backgroundColor: theme.primary }]} />
             </View>
 
             <Text style={[styles.listeningStateText, { color: isListening ? theme.accent : theme.muted }]}>

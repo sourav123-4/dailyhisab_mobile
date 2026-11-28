@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Alert,
   Image,
@@ -25,6 +25,11 @@ import { AppIcon } from '../components/AppIcon';
 import { useSheetBottomPadding } from '../components/useSheetBottomPadding';
 import { MuscleGainPlanModal } from '../components/MuscleGainPlanModal';
 import { dailyTargetsForGoal } from '../utils/musclePlan';
+import { useTodayISO } from '../hooks/useTodayISO';
+import { formatRecordDate, shiftDateISO } from '../utils/date';
+
+/** How many days back the food log can be opened, to add a meal that was missed. */
+const MAX_FOOD_DAYS_BACK = 30;
 
 export const WeightTrackerScreen = () => {
   const theme = useAppTheme();
@@ -34,11 +39,7 @@ export const WeightTrackerScreen = () => {
     profile,
     weightHistory,
     bodyMeasurements,
-    mealsToday,
-    totalConsumedCalories,
-    totalConsumedProtein,
-    totalConsumedCarbs,
-    totalConsumedFats,
+    meals,
     logWeight,
     logMeasurement,
     logWater,
@@ -54,6 +55,19 @@ export const WeightTrackerScreen = () => {
   const [foodModalVisible, setFoodModalVisible] = useState(false);
   const [mealToEdit, setMealToEdit] = useState<FoodMealLog | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  // The food card shows one day at a time: today, or an earlier day to add a meal that was missed.
+  // Counted in days back from today, so it stays on today when the date changes overnight.
+  const todayISO = useTodayISO();
+  const [foodDaysBack, setFoodDaysBack] = useState(0);
+  const foodDate = shiftDateISO(todayISO, -foodDaysBack);
+  const isFoodToday = foodDaysBack === 0;
+  const foodDayLabel = formatRecordDate(foodDate).label;
+  const dayMeals = useMemo(() => meals.filter(m => m.date === foodDate), [meals, foodDate]);
+  const totalConsumedCalories = dayMeals.reduce((sum, m) => sum + (m.calories || 0), 0);
+  const totalConsumedProtein = dayMeals.reduce((sum, m) => sum + (m.protein || 0), 0);
+  const totalConsumedCarbs = dayMeals.reduce((sum, m) => sum + (m.carbs || 0), 0);
+  const totalConsumedFats = dayMeals.reduce((sum, m) => sum + (m.fats || 0), 0);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -281,10 +295,14 @@ export const WeightTrackerScreen = () => {
             <View style={{ flex: 1 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Text style={{ fontSize: 16 }}>🍽️</Text>
-                <Text style={[styles.foodCardTitle, { color: theme.text }]}>Today's food</Text>
+                <Text style={[styles.foodCardTitle, { color: theme.text }]}>
+                  {isFoodToday ? "Today's food" : foodDaysBack === 1 ? "Yesterday's food" : `Food on ${foodDayLabel}`}
+                </Text>
               </View>
               <Text style={[styles.foodCardSubtitle, { color: theme.muted }]}>
-                Log meals by photo or by name to count calories and protein
+                {isFoodToday
+                  ? 'Log meals by photo or by name to count calories and protein'
+                  : 'Add anything you missed on this day'}
               </Text>
             </View>
 
@@ -293,7 +311,43 @@ export const WeightTrackerScreen = () => {
               style={[styles.addMealBtn, { backgroundColor: theme.primary }]}
               onPress={() => setFoodModalVisible(true)}
             >
-              <Text style={styles.addMealBtnText}>+ Log Meal / Scan</Text>
+              <Text style={styles.addMealBtnText}>{isFoodToday ? '+ Log Meal / Scan' : `+ Add to ${foodDayLabel}`}</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Day picker: go back to an earlier day to log a meal that was missed */}
+          <View style={[styles.dayPicker, { backgroundColor: theme.surfaceAlt, borderColor: theme.borderSoft }]}>
+            <TouchableOpacity
+              style={[styles.dayPickerArrow, foodDaysBack >= MAX_FOOD_DAYS_BACK && styles.dayPickerArrowOff]}
+              onPress={() => setFoodDaysBack(d => Math.min(MAX_FOOD_DAYS_BACK, d + 1))}
+              disabled={foodDaysBack >= MAX_FOOD_DAYS_BACK}
+              accessibilityRole="button"
+              accessibilityLabel="Previous day"
+              hitSlop={8}
+            >
+              <AppIcon name="chevron-left" size={18} color={theme.text} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.dayPickerCenter}
+              onPress={() => setFoodDaysBack(0)}
+              disabled={isFoodToday}
+              accessibilityRole="button"
+              accessibilityLabel={isFoodToday ? 'Showing today' : `Showing ${foodDayLabel}. Go back to today`}
+            >
+              <Text style={[styles.dayPickerLabel, { color: theme.text }]}>{foodDayLabel}</Text>
+              {!isFoodToday && (
+                <Text style={[styles.dayPickerHint, { color: theme.primary }]}>Back to today</Text>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.dayPickerArrow, isFoodToday && styles.dayPickerArrowOff]}
+              onPress={() => setFoodDaysBack(d => Math.max(0, d - 1))}
+              disabled={isFoodToday}
+              accessibilityRole="button"
+              accessibilityLabel="Next day"
+              hitSlop={8}
+            >
+              <AppIcon name="chevron-right" size={18} color={theme.text} />
             </TouchableOpacity>
           </View>
 
@@ -301,7 +355,7 @@ export const WeightTrackerScreen = () => {
           <View style={[styles.calorieProgressBox, { backgroundColor: theme.surfaceAlt }]}>
             <View style={styles.calorieProgressTop}>
               <Text style={[styles.calorieProgressLabel, { color: theme.text }]}>
-                🔥 Calories today
+                🔥 Calories {isFoodToday ? 'today' : foodDaysBack === 1 ? 'yesterday' : `on ${foodDayLabel}`}
               </Text>
               <Text style={[styles.calorieProgressValues, { color: theme.primary }]}>
                 {totalConsumedCalories} <Text style={{ color: theme.muted, fontSize: 12 }}>/ {profile.targetCalories} kcal ({caloriePercent}%)</Text>
@@ -352,25 +406,27 @@ export const WeightTrackerScreen = () => {
 
           {/* Meals List Header */}
           <View style={styles.mealListHeader}>
-            <Text style={[styles.mealListTitle, { color: theme.muted }]}>MEALS TODAY · {mealsToday.length}</Text>
+            <Text style={[styles.mealListTitle, { color: theme.muted }]}>MEALS · {foodDayLabel.toUpperCase()} · {dayMeals.length}</Text>
           </View>
 
           {/* Meals items */}
-          {mealsToday.length === 0 ? (
+          {dayMeals.length === 0 ? (
             <TouchableOpacity
               style={[styles.emptyMealBox, { backgroundColor: theme.surfaceAlt, borderColor: theme.borderSoft }]}
               onPress={() => setFoodModalVisible(true)}
               activeOpacity={0.7}
             >
               <Text style={{ fontSize: 28, marginBottom: 6 }}>🥗</Text>
-              <Text style={[styles.emptyMealTitle, { color: theme.text }]}>No meals logged yet today</Text>
+              <Text style={[styles.emptyMealTitle, { color: theme.text }]}>{isFoodToday ? 'No meals logged yet today' : `No meals logged for ${foodDaysBack === 1 ? 'yesterday' : foodDayLabel}`}</Text>
               <Text style={[styles.emptyMealSub, { color: theme.muted }]}>
-                Tap here to log a meal from a photo or by typing what you ate.
+                {isFoodToday
+                  ? 'Tap here to log a meal from a photo or by typing what you ate.'
+                  : 'Tap here to add a meal you ate on this day.'}
               </Text>
             </TouchableOpacity>
           ) : (
             <View style={styles.mealsList}>
-              {mealsToday.map((meal) => {
+              {dayMeals.map((meal) => {
                 const mealIcons: Record<string, string> = {
                   breakfast: '🍳',
                   lunch: '🥗',
@@ -395,7 +451,9 @@ export const WeightTrackerScreen = () => {
                         <Text style={[styles.mealCategoryTag, { color: theme.primary }]}>
                           {mealIcons[meal.mealType] || ''} {meal.mealType.toUpperCase()}
                         </Text>
-                        <Text style={[styles.mealTimeText, { color: theme.muted }]}>• {meal.timestamp}</Text>
+                        {meal.timestamp ? (
+                          <Text style={[styles.mealTimeText, { color: theme.muted }]}>• {meal.timestamp}</Text>
+                        ) : null}
                       </View>
                       <Text style={[styles.mealItemName, { color: theme.text }]} numberOfLines={1}>
                         {meal.name}
@@ -431,7 +489,7 @@ export const WeightTrackerScreen = () => {
                         onPress={() => {
                           Alert.alert(
                             'Delete Meal',
-                            `Remove "${meal.name}" from today's log?`,
+                            `Remove "${meal.name}" from your food log for ${isFoodToday ? 'today' : foodDaysBack === 1 ? 'yesterday' : foodDayLabel}?`,
                             [
                               { text: 'Cancel', style: 'cancel' },
                               { text: 'Delete', style: 'destructive', onPress: () => deleteMeal(meal.id) },
@@ -666,6 +724,7 @@ export const WeightTrackerScreen = () => {
       <FoodScannerModal
         visible={foodModalVisible}
         editMeal={mealToEdit}
+        logDate={foodDate}
         onClose={() => {
           setFoodModalVisible(false);
           setMealToEdit(null);
@@ -1092,6 +1151,39 @@ const styles = StyleSheet.create({
   foodCardSubtitle: {
     fontSize: 11,
     marginTop: 2,
+  },
+  dayPicker: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
+    marginTop: 12,
+    paddingVertical: 4,
+    paddingHorizontal: 4,
+  },
+  dayPickerArrow: {
+    width: 40,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dayPickerArrowOff: {
+    opacity: 0.25,
+  },
+  dayPickerCenter: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 36,
+  },
+  dayPickerLabel: {
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  dayPickerHint: {
+    fontSize: 11,
+    fontWeight: '700',
+    marginTop: 1,
   },
   addMealBtn: {
     paddingHorizontal: 12,

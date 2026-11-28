@@ -17,12 +17,13 @@ import {
   isGoogleSigninNativeAvailable,
   statusCodes,
 } from '../services/googleAuth';
-import React, { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Alert,
   AppState,
   InteractionManager,
   Keyboard,
+  Linking,
   Platform,
   RefreshControl,
   ScrollView,
@@ -82,6 +83,12 @@ import { localDateISO, localMonthISO } from '../utils/date';
 import { groqChatViaProxy, transcribeAudioFile, isAiProxyAvailable } from '../services/aiProxy';
 import { normalizeAppLock, shouldRelockAfter } from '../services/appLock';
 import { loadStateSecrets, splitStateSecrets } from '../services/secureStorage';
+import { onReminderTapped, syncDueReminders } from '../services/dueReminders';
+import { readState, writeState } from '../services/stateStore';
+import { parseQuickAction, QuickAction } from '../utils/quickActions';
+import { useAppMode } from './AppModeContext';
+import { LedgerSummary, monthSummary, netOf, summariseLedger } from '../utils/ledger';
+import { formatMoney, parseAmount, splitEvenly, sumBy, toPaise, fromPaise } from '../utils/money';
 import { LOCAL_DATA_OWNER, scopedStorageKey, TITANFIT_STORAGE_KEYS } from '../services/dataOwner';
 
 const STORAGE_KEY = 'dailyhisab.mobile.state.v2';
@@ -203,6 +210,8 @@ export type HisabAppContextType = {
   txs: Transaction[];
   currentMonth: string;
   metrics: any;
+  /** Exact per-month and all-time totals of the whole ledger; O(1) lookups for screens. */
+  ledger: LedgerSummary;
   categories: string[];
   paymentMethods: string[];
   form: Record<string, string>;
@@ -261,12 +270,56 @@ type HisabAppContextValue = HisabAppContextType;
 
 const HisabAppContext = createContext<HisabAppContextValue | null>(null);
 
+/**
+ * Re-renders on EVERY change to Hisab state. Use only where most of the state is needed
+ * (the screen frame). Everywhere else prefer useHisabSelector / useHisabAction, which only
+ * re-render when the picked value changes — that is what keeps the app fast.
+ */
 export function useHisabApp() {
   const context = useContext(HisabAppContext);
   if (!context) {
     throw new Error('useHisabApp must be used inside HisabAppProvider');
   }
   return context;
+}
+
+type HisabStore = {
+  get: () => HisabAppContextValue;
+  subscribe: (listener: () => void) => () => void;
+};
+
+/** Stable for the provider's lifetime, so reading it never re-renders anything by itself. */
+const HisabStoreContext = createContext<HisabStore | null>(null);
+
+function useHisabStore() {
+  const store = useContext(HisabStoreContext);
+  if (!store) throw new Error('Hisab hooks must be used inside HisabAppProvider');
+  return store;
+}
+
+/**
+ * Subscribes to one slice of the app state; the component re-renders only when that slice
+ * changes (by ===). Return primitives or existing objects, never a new object/array literal.
+ */
+export function useHisabSelector<T>(selector: (app: HisabAppContextType) => T): T {
+  const store = useHisabStore();
+  return useSyncExternalStore(store.subscribe, () => selector(store.get()));
+}
+
+type ActionKey = Extract<{
+  [K in keyof HisabAppContextType]-?: NonNullable<HisabAppContextType[K]> extends (...args: any[]) => any ? K : never;
+}[keyof HisabAppContextType], keyof HisabAppContextType>;
+
+/**
+ * A stable function that always calls the latest version of an action from the provider.
+ * Never causes a re-render, so components that only need actions stay still while data changes.
+ */
+export function useHisabAction<K extends ActionKey>(key: K): HisabAppContextType[K] {
+  const store = useHisabStore();
+  return useMemo(
+    () => ((...args: unknown[]) => (store.get()[key] as unknown as (...a: unknown[]) => unknown)(...args)) as HisabAppContextType[K],
+    [store, key],
+  );
 }
 
 const uid = () => `${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -284,7 +337,7 @@ function normalizeDateToISO(dateStr?: string): string {
   }
   return today();
 }
-const numeric = (value: string | number | undefined) => Number(String(value || '').replace(/[^0-9.]/g, '')) || 0;
+const numeric = (value: string | number | undefined) => parseAmount(value);
 
 export type DebtEdit = { personName?: string; amount?: number | string; type?: DebtType; dueDate?: string; notes?: string };
 
@@ -302,7 +355,7 @@ const debtPayments = (debt: DebtRecord): DebtPayment[] => {
 
 const withDebtTotals = (debt: DebtRecord): DebtRecord => {
   const payments = debtPayments(debt);
-  const settledAmount = Math.min(debt.amount, payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0));
+  const settledAmount = Math.min(debt.amount, sumBy(payments, p => p.amount));
   const status: DebtStatus = settledAmount >= debt.amount ? 'settled' : settledAmount > 0 ? 'partially_paid' : 'pending';
   return { ...debt, payments, settledAmount, status };
 };
@@ -311,7 +364,7 @@ const withDebtTotals = (debt: DebtRecord): DebtRecord => {
 const findLegacyDebtTx = (debt: DebtRecord, transactions: Transaction[]) =>
   transactions.find(tx => tx.title === debtTxTitle(debt) && Number(tx.amount) === Number(debt.amount) && tx.date === debt.date);
 const clampDay = (value: number) => Math.min(31, Math.max(1, Math.round(value || 1)));
-const money = (value: number, currency = '₹') => `${currency} ${Math.round(value || 0).toLocaleString('en-IN')}`;
+const money = formatMoney;
 const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
 
 const defaultState: HisabState = {
@@ -623,6 +676,8 @@ const cloudArrayCollections: Array<[CloudArrayKey, CloudArrayKey]> = [
   ['creditCards', 'creditCards'],
   ['savingsGoals', 'savingsGoals'],
 ];
+/** Collections stored as their own local entries, so an edit rewrites only what changed. */
+const LOCAL_PART_KEYS = cloudArrayCollections.map(([, key]) => key);
 
 /**
  * The exact objects last known to match the cloud. State updates are immutable, so an item whose
@@ -871,10 +926,12 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const readOwnerState = useCallback(async (owner: string) => {
-    const raw = await AsyncStorage.getItem(scopedStorageKey(STORAGE_KEY, owner));
-    // The PIN hash and personal API key are kept in the device keystore, not in this plain record.
-    const secrets = await loadStateSecrets(owner);
-    const stored = raw ? { ...JSON.parse(raw), ...secrets } : Object.keys(secrets).length ? secrets : null;
+    const [saved, secrets] = await Promise.all([
+      readState(scopedStorageKey(STORAGE_KEY, owner), LOCAL_PART_KEYS),
+      // The PIN hash and personal API key are kept in the device keystore, not in this plain record.
+      loadStateSecrets(owner),
+    ]);
+    const stored = saved ? { ...saved, ...secrets } : Object.keys(secrets).length ? secrets : null;
     const nextState = normalizeAppLock(removeDummyDataFromState(migrateState(stored)));
     if (deletedIdsRef.current.size > 0) {
       cloudArrayCollections.forEach(([, stateKey]) => {
@@ -962,7 +1019,7 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
   const writeOwnerState = useCallback(async (owner: string, data: HisabState) => {
     try {
       const plain = await splitStateSecrets(owner, data);
-      await AsyncStorage.setItem(scopedStorageKey(STORAGE_KEY, owner), JSON.stringify(plain));
+      await writeState(scopedStorageKey(STORAGE_KEY, owner), plain, LOCAL_PART_KEYS);
     } catch {
       // Storage is full or unavailable; the next change retries.
     }
@@ -972,7 +1029,8 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
     if (!loaded || !dataOwner) return;
     if (asyncStorageTimerRef.current) clearTimeout(asyncStorageTimerRef.current);
     asyncStorageTimerRef.current = setTimeout(() => {
-      writeOwnerState(dataOwner, state);
+      // After touches and animations finish, so saving never competes with a scroll or tap.
+      InteractionManager.runAfterInteractions(() => writeOwnerState(dataOwner, state));
     }, 400);
 
     return () => {
@@ -1227,8 +1285,11 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [loaded, localOnly, networkOnline, cloudOwnerReady, cloudHydrated, state]);
 
+  // One exact (paise) pass over the whole ledger; every total below is an O(1) lookup into it.
+  const ledger = useMemo(() => summariseLedger(state.transactions), [state.transactions]);
+
   const txs = useMemo(() => {
-    return [...state.transactions]
+    return state.transactions
       .filter(tx => tx.date.startsWith(currentMonth))
       .sort((a, b) => {
         const dateA = a.date || '';
@@ -1239,56 +1300,41 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
   }, [state.transactions, currentMonth]);
 
   const getCreditCardSpend = useCallback((cardId: string, monthYear = currentMonth) => {
-    return state.transactions
-      .filter(tx => tx.linkedCreditCardId === cardId && tx.date.startsWith(monthYear))
-      .reduce((sum, tx) => sum + tx.amount, 0);
-  }, [state.transactions, currentMonth]);
+    return monthSummary(ledger, monthYear).byCard[cardId] || 0;
+  }, [ledger, currentMonth]);
 
   const metrics = useMemo(() => {
-    const totalIncome = txs.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
-    const totalExpenses = txs.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
-    const totalInvestments = txs.filter(t => t.type === 'investment').reduce((s, t) => s + t.amount, 0);
-    const totalEmisPaid = txs.filter(t => t.type === 'emi').reduce((s, t) => s + t.amount, 0);
-
-    const allTimeIncome = state.transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
-    const allTimeExpenses = state.transactions.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
-    const allTimeInvestments = state.transactions.filter(t => t.type === 'investment').reduce((s, t) => s + t.amount, 0);
-    const allTimeEmis = state.transactions.filter(t => t.type === 'emi').reduce((s, t) => s + t.amount, 0);
-    const allTimeBalance = allTimeIncome - allTimeExpenses - allTimeInvestments - allTimeEmis;
-
-    const portfolio = state.investments.reduce((s, i) => s + i.currentValue, 0);
-    const goalsSaved = state.savingsGoals.reduce((s, g) => s + g.currentAmount, 0);
-    const totalMoney = allTimeBalance + portfolio + goalsSaved;
-
-    const sip = state.investments.reduce((s, i) => s + i.monthlySip, 0);
-    const emiDue = state.loans.filter(isLoanActive).reduce((s, l) => s + l.monthlyEmi, 0);
-    const outstanding = state.loans.filter(isLoanActive).reduce((s, l) => s + l.remainingAmount, 0);
-    const cardDue = state.creditCards.reduce((s, c) => s + c.currentOutstanding + getCreditCardSpend(c.id), 0);
+    const month = monthSummary(ledger, currentMonth).totals;
+    const all = ledger.allTime;
+    const allTimeBalance = netOf(all);
+    const portfolio = sumBy(state.investments, i => i.currentValue);
+    const goalsSaved = sumBy(state.savingsGoals, g => g.currentAmount);
+    const activeLoans = state.loans.filter(isLoanActive);
     return {
-      totalIncome,
-      totalExpenses,
-      totalInvestments,
-      totalEmisPaid,
-      allTimeIncome,
-      allTimeExpenses,
+      totalIncome: month.income,
+      totalExpenses: month.expense,
+      totalInvestments: month.investment,
+      totalEmisPaid: month.emi,
+      allTimeIncome: all.income,
+      allTimeExpenses: all.expense,
       allTimeBalance,
       portfolio,
       goalsSaved,
-      totalMoney,
-      sip,
-      emiDue,
-      outstanding,
-      cardDue,
-      net: totalIncome - totalExpenses - totalInvestments - totalEmisPaid,
+      totalMoney: fromPaise(toPaise(allTimeBalance) + toPaise(portfolio) + toPaise(goalsSaved)),
+      sip: sumBy(state.investments, i => i.monthlySip),
+      emiDue: sumBy(activeLoans, l => l.monthlyEmi),
+      outstanding: sumBy(activeLoans, l => l.remainingAmount),
+      cardDue: sumBy(state.creditCards, c => (Number(c.currentOutstanding) || 0) + getCreditCardSpend(c.id)),
+      net: netOf(month),
     };
-  }, [txs, state.transactions, state.investments, state.savingsGoals, state.loans, state.creditCards, getCreditCardSpend]);
+  }, [ledger, currentMonth, state.investments, state.savingsGoals, state.loans, state.creditCards, getCreditCardSpend]);
 
   const monthlyInsights = useMemo<FinanceInsight[]>(() => {
     const insights: FinanceInsight[] = [];
     const categorySpend = categories
       .map(category => ({
         category,
-        spent: txs.filter(tx => tx.type === 'expense' && tx.category === category).reduce((sum, tx) => sum + tx.amount, 0),
+        spent: monthSummary(ledger, currentMonth).expenseByCategory[category] || 0,
         limit: state.budgets[category] || 0,
       }))
       .filter(item => item.spent || item.limit);
@@ -1332,7 +1378,7 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
     }
 
     return insights;
-  }, [categories, currentMonth, metrics, state.budgets, state.currency, state.salary, txs]);
+  }, [categories, currentMonth, ledger, metrics, state.budgets, state.currency, state.salary, txs]);
 
   const billCalendarEvents = useMemo<BillCalendarEvent[]>(() => {
     return state.loans
@@ -1672,7 +1718,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
 
   const confirmVoiceEntries = useCallback((entries: Transaction[]) => {
     if (!entries || entries.length === 0) return;
-    const total = entries.reduce((s, tx) => s + tx.amount, 0);
+    const total = sumBy(entries, tx => tx.amount);
     addTransactions(entries, `Added ${entries.length} ${entries.length === 1 ? 'entry' : 'entries'} (${money(total, state.currency)})`);
     setVoiceModalOpen(false);
     setTranscribedText('');
@@ -2272,17 +2318,13 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     const year = currentMonth.slice(0, 4);
     const rows = Array.from({ length: 12 }, (_, index) => {
       const month = `${year}-${String(index + 1).padStart(2, '0')}`;
-      const monthTxs = state.transactions.filter(tx => tx.date.startsWith(month));
-      const income = monthTxs.filter(tx => tx.type === 'income').reduce((sum, tx) => sum + tx.amount, 0);
-      const expense = monthTxs.filter(tx => tx.type === 'expense').reduce((sum, tx) => sum + tx.amount, 0);
-      const investment = monthTxs.filter(tx => tx.type === 'investment').reduce((sum, tx) => sum + tx.amount, 0);
-      const emi = monthTxs.filter(tx => tx.type === 'emi').reduce((sum, tx) => sum + tx.amount, 0);
-      return [month, income, expense, investment, emi, income - expense - investment - emi];
+      const t = monthSummary(ledger, month).totals;
+      return [month, t.income, t.expense, t.investment, t.emi, netOf(t)];
     });
     const message = [['Month', 'Income', 'Expense', 'Investment', 'EMI', 'Balance'], ...rows]
       .map(row => row.map(csvCell).join(','))
       .join('\n');
-    Share.share({ title: `Daily Hisab Yearly Report ${year}`, message }).catch(() => undefined);
+    Share.share({ title: `Wellth Hisab Yearly Report ${year}`, message }).catch(() => undefined);
   }
 
   function addSplitExpense() {
@@ -2290,7 +2332,8 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     const people = String(form.splitPeople || '').split(',').map((person: string) => person.trim()).filter(Boolean);
     const title = String(form.splitTitle || '').trim();
     if (!title || !amount || !people.length) return Alert.alert('Split details missing', 'Add title, amount and people.');
-    const shareAmount = Math.round((amount / (people.length + 1)) * 100) / 100;
+    // Shares add up exactly to the bill; the payer's own share absorbs any extra paisa.
+    const [, ...friendShares] = splitEvenly(amount, people.length + 1);
     const date = form.splitDate || today();
     const transaction: Transaction = {
       id: uid(),
@@ -2302,11 +2345,11 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
       paymentMethod: form.splitPayment || 'UPI',
       notes: `Split with ${people.join(', ')}`,
     };
-    const debts: DebtRecord[] = people.map((person: string) => ({
+    const debts: DebtRecord[] = people.map((person: string, index: number) => ({
       id: uid(),
       personName: person,
       type: 'lent',
-      amount: shareAmount,
+      amount: friendShares[index],
       settledAmount: 0,
       date,
       notes: `Share for ${title}`,
@@ -2565,7 +2608,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     await handleLogout();
     try {
       const keys = await AsyncStorage.getAllKeys();
-      await AsyncStorage.multiRemove(keys.filter(key => key.startsWith('dailyhisab.') || key.startsWith('@titan')));
+      await AsyncStorage.multiRemove(keys.filter(key => key.startsWith('dailyhisab.') || key.startsWith('@titan') || key.startsWith('wellth.')));
     } catch {
       // Reloading below still clears in-memory state even if some keys remain.
     }
@@ -2581,6 +2624,51 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
   const patchState = useCallback((partial: Partial<HisabState>) => {
     setState(prev => ({ ...prev, ...partial }));
   }, []);
+
+  // Phone reminders for EMIs, SIPs, card bills, recurring bills and Udhar. Debounced and run after
+  // the UI settles; the planner skips rescheduling when nothing relevant changed.
+  useEffect(() => {
+    if (!loaded) return;
+    const timer = setTimeout(() => {
+      InteractionManager.runAfterInteractions(() => syncDueReminders(state));
+    }, 1500);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, state.loans, state.investments, state.creditCards, state.recurringRules, state.debts, state.transactions, state.currency]);
+
+  useEffect(() => onReminderTapped(openTab), [openTab]);
+
+  // Home-screen quick actions (long-press the app icon) arrive as dailyhisab:// links. They are held
+  // until the app is loaded, unlocked and signed in, then open the matching screen.
+  const { setAppMode } = useAppMode();
+  const pendingLinkRef = useRef<QuickAction | null>(null);
+  const [linkTick, setLinkTick] = useState(0);
+  useEffect(() => {
+    const take = (url: string | null) => {
+      const action = parseQuickAction(url);
+      if (!action) return;
+      pendingLinkRef.current = action;
+      setLinkTick(t => t + 1);
+    };
+    Linking.getInitialURL().then(take).catch(() => undefined);
+    const sub = Linking.addEventListener('url', event => take(event.url));
+    return () => sub.remove();
+  }, []);
+  useEffect(() => {
+    const action = pendingLinkRef.current;
+    if (!action || !loaded || isLocked || shouldShowAuthGate) return;
+    pendingLinkRef.current = null;
+    setAppMode('hisab');
+    if (action === 'add-expense') {
+      setManual(current => ({ ...current, type: 'expense' }));
+      openTab('hisab');
+    } else if (action === 'voice') {
+      resetVoiceState();
+      setVoiceModalOpen(true);
+    } else if (action === 'pay') {
+      setPhonePeModalOpen(true);
+    }
+  }, [linkTick, loaded, isLocked, shouldShowAuthGate, openTab, resetVoiceState, setAppMode]);
 
   const contextValue = useMemo<HisabAppContextValue>(() => ({
     activeTab,
@@ -2661,6 +2749,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     txs,
     currentMonth,
     metrics,
+    ledger,
     categories,
     paymentMethods,
     form,
@@ -2772,6 +2861,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     txs,
     currentMonth,
     metrics,
+    ledger,
     form,
     manual,
     shiftMonth,
@@ -2785,10 +2875,26 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     importText,
   ]);
 
+  const latestValueRef = useRef(contextValue);
+  latestValueRef.current = contextValue;
+  const listenersRef = useRef(new Set<() => void>());
+  const [store] = useState<HisabStore>(() => ({
+    get: () => latestValueRef.current,
+    subscribe: listener => {
+      listenersRef.current.add(listener);
+      return () => listenersRef.current.delete(listener);
+    },
+  }));
+  useLayoutEffect(() => {
+    listenersRef.current.forEach(listener => listener());
+  }, [contextValue]);
+
   return (
-    <HisabAppContext.Provider value={contextValue}>
-      {children}
-      <AppToast toast={toast} onDismiss={dismissToast} />
-    </HisabAppContext.Provider>
+    <HisabStoreContext.Provider value={store}>
+      <HisabAppContext.Provider value={contextValue}>
+        {children}
+        <AppToast toast={toast} onDismiss={dismissToast} />
+      </HisabAppContext.Provider>
+    </HisabStoreContext.Provider>
   );
 }

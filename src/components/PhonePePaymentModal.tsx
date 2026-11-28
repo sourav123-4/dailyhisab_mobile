@@ -672,7 +672,7 @@ export const PhonePePaymentModal = React.memo(function PhonePePaymentModal({
                     <Text style={{ fontSize: 40, marginBottom: 12 }}>📷</Text>
                     <Text style={styles.permissionTitle}>Camera Permission Required</Text>
                     <Text style={styles.permissionSub}>
-                      Allow DailyHisab camera access to scan any PhonePe, Google Pay, Paytm, or BharatPe QR code.
+                      Allow Wellth camera access to scan any PhonePe, Google Pay, Paytm, or BharatPe QR code.
                     </Text>
 
                     <TouchableOpacity
@@ -1094,8 +1094,8 @@ export const PhonePePaymentModal = React.memo(function PhonePePaymentModal({
                   <Text style={styles.securityNoticeIcon}>🔒</Text>
                   <Text style={[styles.securityNoticeText, { color: theme.subtle }]}>
                     {isMerchantPayment
-                      ? 'You approve the payment inside your UPI app. DailyHisab reads the result and offers to save it to your ledger.'
-                      : `UPI apps block pre-filled payments to people from other apps, so DailyHisab copies the UPI ID and opens ${selectedApp === 'generic' ? 'your UPI app' : selectedAppName}. Paste it there, enter ${amount ? currencyPrefix + amount : 'the amount'} and pay.`}
+                      ? 'You approve the payment inside your UPI app. Wellth reads the result and offers to save it to your ledger.'
+                      : `UPI apps block pre-filled payments to people from other apps, so Wellth copies the UPI ID and opens ${selectedApp === 'generic' ? 'your UPI app' : selectedAppName}. Paste it there, enter ${amount ? currencyPrefix + amount : 'the amount'} and pay.`}
                   </Text>
                 </View>
               </ScrollView>
@@ -1279,7 +1279,7 @@ export const PhonePePaymentModal = React.memo(function PhonePePaymentModal({
                 </Text>
                 <Text style={[styles.confirmSubtitle, { color: theme.subtle }]}>
                   {paymentResult === 'success'
-                    ? 'Your UPI app confirmed it. Save it to your DailyHisab ledger:'
+                    ? 'Your UPI app confirmed it. Save it to your Hisab ledger:'
                     : paymentResult === 'submitted'
                     ? 'Your bank is still processing it. Save it now or check your UPI app first:'
                     : 'Save it only if your UPI app showed the payment as successful:'}

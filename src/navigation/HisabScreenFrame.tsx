@@ -53,7 +53,7 @@ const routeByTab: Record<Tab, string> = {
   notifications: 'notifications',
 };
 
-function renderHisabTabScreen(app: HisabAppContextType, tab: Tab) {
+function renderHisabTabScreen(app: HisabAppContextType, tab: Tab, openHisabTab: () => void) {
   // Placeholders instead of zeros while this account's records are still arriving from the cloud.
   const nothingCachedYet = !app.state.transactions.length && !app.state.loans.length;
   if (!app.loaded || (app.dataSettling && nothingCachedYet)) {
@@ -66,6 +66,7 @@ function renderHisabTabScreen(app: HisabAppContextType, tab: Tab) {
           state={app.state}
           currentMonth={app.currentMonth}
           metrics={app.metrics}
+          ledger={app.ledger}
           categories={app.categories}
           quickText={app.quickText}
           setQuickText={app.setQuickText}
@@ -82,9 +83,7 @@ function renderHisabTabScreen(app: HisabAppContextType, tab: Tab) {
           onOpenTab={app.openTab}
           onSelectCategory={app.openCategoryInHisab}
           onSelectDay={app.openDayInHisab}
-          onAddTransaction={() => {
-            app.openTab('hisab');
-          }}
+          onAddTransaction={openHisabTab}
         />
       );
     case 'hisab':
@@ -245,8 +244,35 @@ type HisabScreenFrameNavigation = {
   openDrawer?: () => void;
 };
 
+/**
+ * The context's functions are recreated on every provider render, which defeats React.memo on
+ * every screen and modal they are passed to. This returns the same data fields with each
+ * function swapped for a stable wrapper that calls the latest version, so a memoized child
+ * re-renders only when data it actually receives changes.
+ */
+function useStableApp(app: HisabAppContextType): HisabAppContextType {
+  const latest = useRef(app);
+  latest.current = app;
+  const wrappers = useRef(new Map<string, (...args: unknown[]) => unknown>());
+  const out = {} as Record<string, unknown>;
+  for (const key of Object.keys(app)) {
+    const value = (app as Record<string, unknown>)[key];
+    if (typeof value === 'function') {
+      let wrapper = wrappers.current.get(key);
+      if (!wrapper) {
+        wrapper = (...args: unknown[]) => ((latest.current as Record<string, any>)[key] as (...a: unknown[]) => unknown)(...args);
+        wrappers.current.set(key, wrapper);
+      }
+      out[key] = wrapper;
+    } else {
+      out[key] = value;
+    }
+  }
+  return out as HisabAppContextType;
+}
+
 export function HisabScreenFrame({ navigation, tab }: { navigation: HisabScreenFrameNavigation; tab: Tab }) {
-  const app = useHisabApp();
+  const app = useStableApp(useHisabApp());
   const theme = getAppTheme(app.theme);
   const insets = useSafeAreaInsets();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -290,11 +316,28 @@ export function HisabScreenFrame({ navigation, tab }: { navigation: HisabScreenF
     paySheetWasOpenRef.current = app.phonePeModalOpen;
   }, [app.phonePeModalOpen]);
 
+  const { resetVoiceState, setVoiceModalOpen, setPhonePeModalOpen, addTransactions, logoutUser } = app;
   const handleVoiceAction = useCallback(() => {
     if (Date.now() - paySheetClosedAtRef.current < 700) return;
-    app.resetVoiceState();
-    app.setVoiceModalOpen(true);
-  }, [app]);
+    resetVoiceState();
+    setVoiceModalOpen(true);
+  }, [resetVoiceState, setVoiceModalOpen]);
+  const closeVoiceModal = useCallback(() => {
+    setVoiceModalOpen(false);
+    resetVoiceState();
+  }, [resetVoiceState, setVoiceModalOpen]);
+  const { openTab } = app;
+  const openHisabTab = useCallback(() => openTab('hisab'), [openTab]);
+  const openPhonePe = useCallback(() => setPhonePeModalOpen(true), [setPhonePeModalOpen]);
+  const closePhonePe = useCallback(() => setPhonePeModalOpen(false), [setPhonePeModalOpen]);
+  const savePaidTransaction = useCallback(
+    (tx: Parameters<typeof addTransactions>[0][number], toastMsg?: string) => addTransactions([tx], toastMsg),
+    [addTransactions],
+  );
+  const signOutFromProfile = useCallback(() => {
+    closeProfile();
+    logoutUser();
+  }, [closeProfile, logoutUser]);
 
   if (app.shouldShowAuthGate) {
     return (
@@ -319,10 +362,7 @@ export function HisabScreenFrame({ navigation, tab }: { navigation: HisabScreenF
           transcribedText={app.transcribedText}
           parsedEntries={app.voiceParsedEntries}
           currency={app.currency}
-          onClose={() => {
-            app.setVoiceModalOpen(false);
-            app.resetVoiceState();
-          }}
+          onClose={closeVoiceModal}
           onToggleRecording={app.toggleVoiceEntry}
           onConfirmEntries={app.confirmVoiceEntries}
           onEditInHisab={app.editVoiceInHisab}
@@ -331,8 +371,8 @@ export function HisabScreenFrame({ navigation, tab }: { navigation: HisabScreenF
         />
         <PhonePePaymentModal
           visible={app.phonePeModalOpen}
-          onClose={() => app.setPhonePeModalOpen(false)}
-          onSaveTransaction={(tx, toastMsg) => app.addTransactions([tx], toastMsg)}
+          onClose={closePhonePe}
+          onSaveTransaction={savePaidTransaction}
           categories={app.categories}
           currency={app.currency}
           transactions={app.state.transactions}
@@ -354,7 +394,7 @@ export function HisabScreenFrame({ navigation, tab }: { navigation: HisabScreenF
             onNotificationPress={openNotifications}
             unreadNotificationsCount={app.unreadNotifCount}
             onBack={handleBack}
-            onQrPress={() => app.setPhonePeModalOpen(true)}
+            onQrPress={openPhonePe}
           />
         </View>
         <ScrollView
@@ -374,7 +414,7 @@ export function HisabScreenFrame({ navigation, tab }: { navigation: HisabScreenF
             />
           }
         >
-          {app.isLocked ? null : <PageTransition pageKey={tab}>{renderHisabTabScreen(app, tab)}</PageTransition>}
+          {app.isLocked ? null : <PageTransition pageKey={tab}>{renderHisabTabScreen(app, tab, openHisabTab)}</PageTransition>}
         </ScrollView>
         <AppDrawer
           isOpen={drawerOpen}
@@ -387,17 +427,14 @@ export function HisabScreenFrame({ navigation, tab }: { navigation: HisabScreenF
           onOpenAuth={app.openAuth}
           onLogout={app.logoutUser}
           onOpenProfile={openProfile}
-          onOpenPhonePe={() => app.setPhonePeModalOpen(true)}
+          onOpenPhonePe={openPhonePe}
         />
         <ProfileModal
           visible={profileOpen}
           user={app.user}
           localOnly={app.localOnly}
           onClose={closeProfile}
-          onSignOut={() => {
-            closeProfile();
-            app.logoutUser();
-          }}
+          onSignOut={signOutFromProfile}
           onSaveProfile={app.saveProfile}
           onChangePassword={app.changePassword}
         />
