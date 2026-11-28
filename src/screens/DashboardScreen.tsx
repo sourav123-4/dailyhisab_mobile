@@ -26,6 +26,7 @@ import { MonthSwitcher } from '../components/MonthSwitcher';
 import { formatRecordDate, localDateISO } from '../utils/date';
 import { useSheetBottomPadding } from '../components/useSheetBottomPadding';
 import { shareMonthReport } from '../services/shareMonthReport';
+import { WellthTodayCard } from '../components/WellthTodayCard';
 
 export const DashboardScreen = React.memo(function DashboardScreen({
   state,
@@ -452,6 +453,10 @@ export const DashboardScreen = React.memo(function DashboardScreen({
           </TouchableOpacity>
         ))}
       </ScrollView>
+
+      {/* Today across both apps */}
+      {/* The screen spaces its cards with gap, so no extra margin here. */}
+      <WellthTodayCard mode="hisab" style={{ marginBottom: 0 }} />
 
       {/* 2. ✨ AI SMART QUICK ENTRY CARD */}
       <View

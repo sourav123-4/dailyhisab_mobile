@@ -19,6 +19,7 @@ import { Exercise } from '../types/fitness';
 import { formatRecordDate, localDateISO } from '../utils/date';
 import { useTodayISO } from '../hooks/useTodayISO';
 import { waterOn } from '../utils/water';
+import { WellthTodayCard } from '../components/WellthTodayCard';
 
 const DAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const WATER_STEP_ML = 250;
@@ -126,6 +127,7 @@ export const TodayWorkoutScreen = ({ navigation }: any) => {
   return (
     <View style={[styles.container, { backgroundColor: theme.bg }]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        <WellthTodayCard mode="fitness" />
         {activeWorkout ? (
           <TouchableOpacity
             activeOpacity={0.85}
