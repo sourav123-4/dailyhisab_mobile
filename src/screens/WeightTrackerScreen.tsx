@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Alert,
   Image,
@@ -65,7 +65,7 @@ export const WeightTrackerScreen = () => {
   const foodDate = shiftDateISO(todayISO, -foodDaysBack);
   const isFoodToday = foodDaysBack === 0;
   const foodDayLabel = formatRecordDate(foodDate).label;
-  const dayMeals = useMemo(() => meals.filter(m => m.date === foodDate), [meals, foodDate]);
+  const dayMeals = meals.filter(m => m.date === foodDate);
   const totalConsumedCalories = dayMeals.reduce((sum, m) => sum + (m.calories || 0), 0);
   const totalConsumedProtein = dayMeals.reduce((sum, m) => sum + (m.protein || 0), 0);
   const totalConsumedCarbs = dayMeals.reduce((sum, m) => sum + (m.carbs || 0), 0);
@@ -74,7 +74,7 @@ export const WeightTrackerScreen = () => {
   // The day before the one shown, so an empty day can start as a copy of it (same food most days).
   const prevFoodDate = shiftDateISO(foodDate, -1);
   const prevDayLabel = formatRecordDate(prevFoodDate).label;
-  const prevDayMeals = useMemo(() => meals.filter(m => m.date === prevFoodDate), [meals, prevFoodDate]);
+  const prevDayMeals = meals.filter(m => m.date === prevFoodDate);
   const copyPrevDay = () => {
     const kcal = prevDayMeals.reduce((sum, m) => sum + (m.calories || 0), 0);
     Alert.alert(
