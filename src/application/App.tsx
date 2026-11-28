@@ -10,6 +10,7 @@ import { HisabAppProvider, useHisabSelector } from '../navigation/HisabAppContex
 import { FitnessAppProvider, useFitnessApp } from '../navigation/FitnessAppContext';
 import { AppModeProvider } from '../navigation/AppModeContext';
 import { AppThemeProvider, useAppTheme } from '../theme/appTheme';
+import { OfflineBanner } from '../components/OfflineBanner';
 import { RootNavigator } from '../navigation/root/RootNavigator';
 import { navigationRef } from '../navigation/navigationRef';
 
@@ -49,6 +50,7 @@ const ThemedAppShell = React.memo(function ThemedAppShell() {
       <NavigationContainer ref={navigationRef} theme={navigationTheme}>
         <RootNavigator />
       </NavigationContainer>
+      <OfflineBanner />
     </>
   );
 });

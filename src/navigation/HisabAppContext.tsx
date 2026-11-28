@@ -135,6 +135,8 @@ export type HisabAppContextType = {
   modules: ModuleItem[];
   syncStatus: string;
   localOnly: boolean;
+  /** False while the phone has no internet connection. */
+  networkOnline: boolean;
   user: any;
   theme: HisabState['theme'];
   currency: string;
@@ -2753,6 +2755,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     modules,
     syncStatus,
     localOnly,
+    networkOnline,
     user,
     theme: state.theme,
     currency: state.currency,
@@ -2884,6 +2887,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     activeTab,
     syncStatus,
     localOnly,
+    networkOnline,
     user,
     state,
     isLocked,
