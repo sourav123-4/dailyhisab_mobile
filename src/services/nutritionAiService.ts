@@ -1,6 +1,8 @@
 import { MealType } from '../types/fitness';
 import { getActiveGeminiApiKey } from './geminiAiService';
 import { geminiGenerateContent, isAiProxyAvailable } from './aiProxy';
+import { INDIAN_FOODS, foodById, nutritionFor } from '../data/indianFoods';
+import { MealItem, itemLabel, mealTotals, parseMeal } from '../utils/mealParser';
 
 export interface FoodAnalysisResult {
   name: string;
@@ -13,6 +15,8 @@ export interface FoodAnalysisResult {
   detectedItems: string[];
   imageUri?: string;
   healthNote?: string;
+  /** Each food with its amount and nutrition; the totals above are their sum. */
+  items?: MealItem[];
 }
 
 export interface PresetFoodMeal {
@@ -128,125 +132,39 @@ export const PRESET_FITNESS_MEALS: PresetFoodMeal[] = [
   },
 ];
 
-// Verified Sports Nutrition & Hypertrophy Food Matrix per 100g (or standard unit)
-interface NutritionItem {
-  keywords: string[];
-  name: string;
-  standardPortion: string;
-  calories: number;
-  protein: number;
-  carbs: number;
-  fats: number;
+/** A result from a list of foods: totals are the sum of the items, and each item is listed with its amount. */
+function resultFromItems(name: string, items: MealItem[], extra: Partial<FoodAnalysisResult> = {}): FoodAnalysisResult {
+  const totals = mealTotals(items);
+  const grams = items.reduce((s, i) => s + i.grams, 0);
+  return {
+    name,
+    portion: items.length === 1 ? items[0].amount : `${items.length} items (~${Math.round(grams)} g)`,
+    ...totals,
+    confidenceScore: 90,
+    detectedItems: items.map(itemLabel),
+    items,
+    ...extra,
+  };
 }
 
-const FOOD_DATABASE: NutritionItem[] = [
-  // Proteins
-  { keywords: ['chicken', 'chicken breast', 'poultry', 'murgh'], name: 'Grilled Chicken Breast', standardPortion: '150g', calories: 248, protein: 46, carbs: 0, fats: 5 },
-  { keywords: ['egg', 'eggs', 'boiled egg', 'omelette', 'omelet', 'anda'], name: 'Whole Eggs (2 large)', standardPortion: '2 eggs (100g)', calories: 144, protein: 13, carbs: 1, fats: 10 },
-  { keywords: ['egg white', 'egg whites'], name: 'Egg Whites (4 large)', standardPortion: '4 whites (130g)', calories: 68, protein: 15, carbs: 1, fats: 0.2 },
-  { keywords: ['whey', 'protein shake', 'whey protein', 'isolate', 'shake'], name: 'Whey Protein Shake', standardPortion: '1 scoop (32g)', calories: 125, protein: 26, carbs: 2, fats: 1.5 },
-  { keywords: ['paneer', 'cottage cheese'], name: 'Fresh Paneer', standardPortion: '100g', calories: 290, protein: 18, carbs: 4, fats: 22 },
-  { keywords: ['tofu', 'soya paneer'], name: 'Firm Tofu', standardPortion: '120g', calories: 110, protein: 14, carbs: 3, fats: 6 },
-  { keywords: ['salmon', 'raw salmon', 'fish'], name: 'Grilled Salmon Fillet', standardPortion: '150g', calories: 310, protein: 34, carbs: 0, fats: 18 },
-  { keywords: ['tuna', 'canned tuna'], name: 'Tuna in Water', standardPortion: '1 can (130g)', calories: 145, protein: 32, carbs: 0, fats: 1 },
-  { keywords: ['beef', 'steak', 'ground beef'], name: 'Lean Beef Steak', standardPortion: '150g', calories: 290, protein: 40, carbs: 0, fats: 13 },
-  { keywords: ['dal', 'lentils', 'moong', 'chana', 'rajma'], name: 'Lentil Curry (Dal / Rajma)', standardPortion: '1 medium bowl (200g)', calories: 195, protein: 12, carbs: 28, fats: 4 },
-  { keywords: ['chickpeas', 'chana masala', 'hummus'], name: 'Boiled Chickpeas / Chana', standardPortion: '150g', calories: 240, protein: 13, carbs: 40, fats: 4 },
-  { keywords: ['soya chunks', 'soy chunks', 'meal maker'], name: 'Boiled Soya Chunks', standardPortion: '50g dry (150g cooked)', calories: 172, protein: 26, carbs: 16, fats: 0.5 },
-
-  // Carbs
-  { keywords: ['rice', 'white rice', 'brown rice', 'chawal'], name: 'Steamed Rice', standardPortion: '1 medium cup (150g cooked)', calories: 195, protein: 4, carbs: 43, fats: 0.5 },
-  { keywords: ['roti', 'chapati', 'phulka', 'flatbread'], name: 'Whole Wheat Roti (2 pcs)', standardPortion: '2 rotis (70g)', calories: 180, protein: 6, carbs: 36, fats: 1.5 },
-  { keywords: ['paratha', 'aloo paratha'], name: 'Aloo Paratha (1 pc)', standardPortion: '1 pc (120g)', calories: 280, protein: 6, carbs: 42, fats: 10 },
-  { keywords: ['oats', 'oatmeal', 'porridge'], name: 'Rolled Oats (cooked)', standardPortion: '50g dry with water', calories: 190, protein: 7, carbs: 33, fats: 3.5 },
-  { keywords: ['bread', 'toast', 'sourdough'], name: 'Whole Grain Bread (2 slices)', standardPortion: '2 slices (60g)', calories: 150, protein: 7, carbs: 26, fats: 2 },
-  { keywords: ['potato', 'potatoes', 'baked potato', 'sweet potato'], name: 'Boiled Sweet Potato', standardPortion: '1 medium (150g)', calories: 135, protein: 3, carbs: 31, fats: 0.2 },
-  { keywords: ['pasta', 'macaroni', 'spaghetti'], name: 'Cooked Pasta', standardPortion: '1 bowl (150g cooked)', calories: 220, protein: 8, carbs: 44, fats: 1.2 },
-
-  // Dairy & Healthy Fats
-  { keywords: ['milk', 'dairy milk'], name: 'Whole / Skim Milk', standardPortion: '1 glass (250ml)', calories: 150, protein: 8, carbs: 12, fats: 6 },
-  { keywords: ['curd', 'dahi', 'yogurt', 'greek yogurt'], name: 'Greek Yogurt', standardPortion: '1 cup (150g)', calories: 130, protein: 17, carbs: 6, fats: 3 },
-  { keywords: ['peanut butter', 'pb'], name: 'Natural Peanut Butter', standardPortion: '2 tbsp (32g)', calories: 190, protein: 8, carbs: 7, fats: 16 },
-  { keywords: ['almonds', 'nuts', 'walnuts', 'badam'], name: 'Mixed Raw Almonds & Nuts', standardPortion: 'handful (30g)', calories: 175, protein: 6, carbs: 6, fats: 15 },
-  { keywords: ['avocado'], name: 'Avocado', standardPortion: '1/2 medium (100g)', calories: 160, protein: 2, carbs: 8, fats: 15 },
-  { keywords: ['ghee', 'butter', 'oil'], name: 'Pure Cow Ghee / Olive Oil', standardPortion: '1 tbsp (14g)', calories: 120, protein: 0, carbs: 0, fats: 14 },
-
-  // Fruits & Healthy Snacks
-  { keywords: ['banana', 'kela'], name: 'Fresh Banana', standardPortion: '1 medium (118g)', calories: 105, protein: 1.3, carbs: 27, fats: 0.3 },
-  { keywords: ['apple', 'seb'], name: 'Fresh Apple', standardPortion: '1 medium (150g)', calories: 80, protein: 0.5, carbs: 21, fats: 0.3 },
-  { keywords: ['berries', 'blueberries', 'strawberry'], name: 'Mixed Fresh Berries', standardPortion: '1 cup (100g)', calories: 55, protein: 1, carbs: 13, fats: 0.4 },
-  { keywords: ['salad', 'cucumber', 'vegetables', 'veggies', 'broccoli'], name: 'Fresh Green Garden Salad', standardPortion: '1 large bowl (200g)', calories: 45, protein: 3, carbs: 8, fats: 0.5 },
-  { keywords: ['pizza'], name: 'Pizza Slice (Standard)', standardPortion: '1 slice (100g)', calories: 265, protein: 11, carbs: 32, fats: 10 },
-  { keywords: ['burger'], name: 'Hamburger / Chicken Burger', standardPortion: '1 standard burger', calories: 450, protein: 24, carbs: 45, fats: 19 },
-  { keywords: ['biryani', 'chicken biryani'], name: 'Chicken Biryani Bowl', standardPortion: '1 plate (350g)', calories: 540, protein: 28, carbs: 68, fats: 16 },
-];
+const titleCase = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /**
- * Offline nutrition lookup from the built-in food list. Returns null when nothing in the text is a
- * known food, rather than guessing numbers.
+ * Offline nutrition from the built-in Indian food table: reads typed meals in English, Hindi or
+ * Bengali ("2 roti, dal ar macher jhol"). Returns null when no known food is in the text, rather
+ * than guessing numbers.
  */
 export function analyzeFoodFromName(inputQuery: string): FoodAnalysisResult | null {
-  const clean = inputQuery.trim().toLowerCase();
-  if (!clean) return null;
-
-  // Detect quantity multipliers (e.g. "200g chicken", "3 eggs", "2 rotis", "2 cups")
-  let multiplier = 1.0;
-  const gramMatch = clean.match(/(\d+)\s*(g|gm|grams)/);
-  if (gramMatch && gramMatch[1]) {
-    const grams = parseInt(gramMatch[1], 10);
-    multiplier = Math.max(0.3, Math.min(6.0, grams / 120));
-  } else {
-    const countMatch = clean.match(/(\d+)\s*(pc|pcs|piece|pieces|slice|slices|scoop|scoops|rotis|roti|eggs|egg)/);
-    if (countMatch && countMatch[1]) {
-      const count = parseInt(countMatch[1], 10);
-      multiplier = Math.max(0.5, Math.min(5.0, count / 2));
-    }
-  }
-
-  // Match items in food database
-  const matchedItems: NutritionItem[] = [];
-  for (const item of FOOD_DATABASE) {
-    for (const kw of item.keywords) {
-      if (clean.includes(kw)) {
-        if (!matchedItems.some((m) => m.name === item.name)) {
-          matchedItems.push(item);
-        }
-        break;
-      }
-    }
-  }
-
-  if (matchedItems.length === 0) return null;
-
-  // Aggregate matched items
-  let totalCalories = 0;
-  let totalProtein = 0;
-  let totalCarbs = 0;
-  let totalFats = 0;
-  const detectedNames: string[] = [];
-
-  for (const item of matchedItems) {
-    totalCalories += Math.round(item.calories * multiplier);
-    totalProtein += Math.round(item.protein * multiplier);
-    totalCarbs += Math.round(item.carbs * multiplier);
-    totalFats += Math.round(item.fats * multiplier);
-    detectedNames.push(item.name);
-  }
-
-  // Recalculate calories to maintain exact caloric consistency
-  const verifiedCalories = Math.round(totalProtein * 4 + totalCarbs * 4 + totalFats * 9);
-
-  return {
-    name: inputQuery.charAt(0).toUpperCase() + inputQuery.slice(1),
-    portion: `${matchedItems.map((m) => m.standardPortion).join(' + ')} (${Math.round(150 * multiplier * matchedItems.length)}g)`,
-    calories: verifiedCalories > 0 ? verifiedCalories : totalCalories,
-    protein: totalProtein,
-    carbs: totalCarbs,
-    fats: totalFats,
-    confidenceScore: Math.min(96, 75 + matchedItems.length * 8),
-    detectedItems: detectedNames,
-    healthNote: `Detected ${matchedItems.length} core food ingredients verified with sports nutrition standards.`,
-  };
+  const query = inputQuery.trim();
+  const parsed = parseMeal(query);
+  if (!parsed.items.length) return null;
+  const complete = !parsed.unmatched.length && !parsed.unknownWords.length;
+  return resultFromItems(titleCase(query), parsed.items, {
+    confidenceScore: complete ? 92 : 70,
+    healthNote: complete
+      ? undefined
+      : `Not recognised: ${[...parsed.unmatched, ...parsed.unknownWords].slice(0, 4).join(', ')}. Check those amounts.`,
+  });
 }
 
 /** The photo was analysed and shows something other than food or drink. */
@@ -259,20 +177,148 @@ export class NotFoodError extends Error {
 /** Photo analysis needs the AI (signed in + online, or the user's own Gemini key). */
 export class FoodScanUnavailableError extends Error {}
 
-const FOOD_PHOTO_PROMPT =
-  'You are a sports nutritionist looking at a photo a user took to log what they ate.\n' +
-  'First decide whether the photo shows food or drink that a person could eat (a meal, snack, fruit, packaged food, drink). ' +
-  'People, pets, objects, screens, documents, scenery, empty plates and non-edible items are NOT food.\n' +
-  'If it is not food, reply with JSON {"isFood": false, "seen": "<what the photo shows, 2-5 words>"}.\n' +
-  'If it is food, identify each item, estimate realistic portion sizes for what is visible (Indian home portions when the dish is Indian), ' +
-  'and reply with JSON:\n' +
-  '{"isFood": true, "name": "<short dish name>", "portion": "<e.g. 1 plate (~350 g)>", "calories": <kcal>, "protein": <g>, ' +
-  '"carbs": <g>, "fats": <g>, "confidence": <0-100, how sure you are about the items and portions>, ' +
-  '"detectedItems": ["<item with amount>", ...], "healthNote": "<one short sentence about this meal for someone training>"}\n' +
-  'Calories must roughly equal protein*4 + carbs*4 + fats*9. Numbers only, no ranges.';
+// ---------- AI, grounded on the food table ----------
 
-// Fast models first: "thinking" is switched off so a scan comes back in a couple of seconds.
-const VISION_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+/** Every food the app knows, as "key=name [usual serving]", so the AI picks foods and grams and the app supplies the nutrition. */
+const FOOD_CATALOGUE = INDIAN_FOODS.map(f => `${f.id}=${f.name} [${f.serving.label}]`).join('\n');
+
+const LANGUAGE_GUIDE =
+  'The meal may be written in English, Hindi or Bengali, in Latin, Devanagari or Bengali script, or mixed (Hinglish/Banglish). ' +
+  'Bengali: bhaat/ভাত=rice, ruti/রুটি=roti, luchi=puri, porota=paratha, dal/ডাল, maach/mach/মাছ=fish, jhol=thin curry, ' +
+  'kalia/kosha=rich curry, dim/ডিম=egg, murgi=chicken, mangsho/মাংস=mutton, chingri=prawn, ilish=hilsa, torkari=vegetable curry, ' +
+  'bhaja=fried, posto=poppy-seed paste, doi=curd, mishti=sweet, muri=puffed rice, chire=flattened rice, ta/ti/khana/টা/টি=pieces, ' +
+  'bati=bowl, ar/আর/o=and, diye=with. Hindi: chawal=rice, sabzi=vegetable curry, anda=egg, machli=fish, gosht=mutton, dahi=curd, ' +
+  'doodh=milk, katori=small bowl, aur/और=and, ek/do/teen=1/2/3, aadha=half, dedh=1.5.';
+
+const ITEM_RULES =
+  'List every food and drink separately (rice, each curry, each bread, sides, sweets, drinks, and added ghee/butter/oil/sugar). ' +
+  'For each item give "key": the matching key from the FOOD TABLE below when one fits (same dish and cooking style), otherwise null; ' +
+  '"name": a short name; "amount": the amount in words (e.g. "2 rotis", "1 katori"); "grams": the edible weight in grams ' +
+  '(ml for drinks); and your own estimate of "calories", "protein", "carbs", "fats" for that amount. ' +
+  'Cooked dishes in the table already include normal home cooking oil; add separate oil only when the food is clearly extra oily. ' +
+  'Typical Indian amounts: 1 roti 40 g, 1 luchi/puri 22 g, 1 paratha 60-120 g, 1 katori 150 g, 1 bowl 200 g, 1 plate of rice 250 g, ' +
+  '1 piece of fish with gravy 120 g, 1 egg 50 g, 1 glass 250 ml, 1 cup tea 120 ml. Numbers only, no ranges.';
+
+const RESULT_SHAPE =
+  'Reply with JSON {"isFood": true, "name": "<short meal name>", "items": [{"key": <key or null>, "name": "...", "amount": "...", ' +
+  '"grams": <number>, "calories": <number>, "protein": <number>, "carbs": <number>, "fats": <number>}], ' +
+  '"confidence": <0-100, how sure you are of the foods and amounts>, "healthNote": "<one short sentence for someone training>"}.';
+
+const RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    isFood: { type: 'BOOLEAN' },
+    seen: { type: 'STRING' },
+    name: { type: 'STRING' },
+    items: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          key: { type: 'STRING', nullable: true },
+          name: { type: 'STRING' },
+          amount: { type: 'STRING' },
+          grams: { type: 'NUMBER' },
+          calories: { type: 'NUMBER' },
+          protein: { type: 'NUMBER' },
+          carbs: { type: 'NUMBER' },
+          fats: { type: 'NUMBER' },
+        },
+        required: ['name', 'grams', 'calories', 'protein', 'carbs', 'fats'],
+      },
+    },
+    confidence: { type: 'NUMBER' },
+    healthNote: { type: 'STRING' },
+  },
+  required: ['isFood'],
+};
+
+const num = (v: unknown) => Math.max(0, Number(v) || 0);
+
+/**
+ * Turns the AI's item list into meal items. Items matched to the food table take their nutrition
+ * from the table for the AI's grams (so the same food always counts the same); others keep the
+ * AI's own numbers, with calories checked against the macros.
+ */
+export function itemsFromAi(rawItems: unknown): MealItem[] {
+  if (!Array.isArray(rawItems)) return [];
+  const out: MealItem[] = [];
+  for (const raw of rawItems as Record<string, unknown>[]) {
+    const grams = Math.min(3000, num(raw?.grams));
+    const name = String(raw?.name || '').trim();
+    if (!name || !(grams > 0)) continue;
+    const entry = foodById(typeof raw.key === 'string' ? raw.key : null);
+    const amount = String(raw.amount || '').trim() || `${Math.round(grams)} g`;
+    const label = /\d/.test(amount) && !/\bg\b|ml/.test(amount) ? `${amount} (${Math.round(grams)} g)` : amount;
+    if (entry) {
+      out.push({ foodId: entry.id, name, amount: label, grams: Math.round(grams), ...nutritionFor(entry, grams) });
+      continue;
+    }
+    const protein = num(raw.protein);
+    const carbs = num(raw.carbs);
+    const fats = num(raw.fats);
+    const fromMacros = protein * 4 + carbs * 4 + fats * 9;
+    let calories = num(raw.calories);
+    // Calories that disagree with the macros by more than 25% are replaced by the macro total.
+    if (!calories || (fromMacros > 0 && Math.abs(calories - fromMacros) / fromMacros > 0.25)) calories = fromMacros;
+    out.push({ name, amount: label, grams: Math.round(grams), calories: Math.round(calories), protein, carbs, fats });
+  }
+  return out;
+}
+
+type AiCall = { model: string; thinking: number };
+// Photos get a short thinking budget on the stronger model: counting pieces and judging portions
+// is where accuracy is won. The lite model without thinking is the fast fallback.
+const PHOTO_MODELS: AiCall[] = [{ model: 'gemini-2.5-flash', thinking: 1024 }, { model: 'gemini-2.5-flash-lite', thinking: 0 }];
+const TEXT_MODELS: AiCall[] = [{ model: 'gemini-2.5-flash', thinking: 512 }, { model: 'gemini-2.5-flash-lite', thinking: 0 }];
+
+async function askFoodAi(parts: Record<string, unknown>[], calls: AiCall[], apiKey: string | null) {
+  const request = (model: string, thinking: number, withSchema: boolean) =>
+    geminiGenerateContent(model, {
+      contents: [{ parts }],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        ...(withSchema ? { responseSchema: RESPONSE_SCHEMA } : {}),
+        temperature: 0.1,
+        thinkingConfig: { thinkingBudget: thinking },
+      },
+    }, apiKey || undefined);
+  for (const { model, thinking } of calls) {
+    try {
+      let response = await request(model, thinking, true);
+      // A model that refuses the answer schema still follows the JSON shape described in the prompt.
+      if (!response.ok && response.status === 400) response = await request(model, thinking, false);
+      const rawText = response.ok
+        ? (response.data?.candidates?.[0]?.content?.parts || []).map((p: { text?: string }) => p.text || '').join('')
+        : null;
+      if (!rawText) continue;
+      const parsed = JSON.parse(rawText);
+      if (parsed?.isFood === false) throw new NotFoodError(String(parsed.seen || 'something else'));
+      const items = itemsFromAi(parsed?.items);
+      if (!items.length) continue;
+      return { parsed, items };
+    } catch (err) {
+      if (err instanceof NotFoodError) throw err;
+      // Try the next model.
+    }
+  }
+  return null;
+}
+
+const confidenceOf = (parsed: { confidence?: unknown }, fallback = 75) =>
+  Math.min(100, Math.max(0, Math.round(Number(parsed?.confidence) || fallback)));
+
+const FOOD_PHOTO_PROMPT =
+  'You are an expert Indian sports nutritionist. Look at this photo a user took to log what they ate.\n' +
+  'First decide whether it shows food or drink a person could eat (a meal, thali, snack, fruit, sweet, packaged food, drink). ' +
+  'People, pets, objects, screens, documents, scenery, empty plates and non-edible items are NOT food; for those reply ' +
+  '{"isFood": false, "seen": "<what the photo shows, 2-5 words>"}.\n' +
+  'If it is food: identify every item, including each bowl of a thali, the rice, breads, curries, fried sides, salad, chutney, ' +
+  'sweets and drinks. Know Bengali and North/South Indian dishes by sight (e.g. macher jhol, shorshe ilish, kosha mangsho, ' +
+  'aloo posto, shukto, luchi, cholar dal, mishti doi, rosogolla, chole, rajma, dal makhani, paneer dishes, dosa, idli). ' +
+  'Count pieces exactly (rotis, luchis, fish or chicken pieces, eggs, sweets). Judge amounts from the plate and bowl sizes: a ' +
+  'dinner plate is about 26 cm across, a steel katori holds about 150 ml, a bowl about 250 ml; judge how full each one is.\n' +
+  ITEM_RULES + '\n' + RESULT_SHAPE + '\n\nFOOD TABLE (key=name [usual serving]):\n' + FOOD_CATALOGUE;
 
 /**
  * Reads calories and macros from a food photo with Gemini Vision. Throws NotFoodError when the
@@ -285,46 +331,18 @@ export async function analyzeFoodFromImage(imageUri: string, base64Data: string)
     throw new FoodScanUnavailableError('Sign in to scan food photos.');
   }
   const cleanBase64 = base64Data.replace(/^data:image\/\w+;base64,/, '');
-
-  for (const model of VISION_MODELS) {
-    try {
-      const response = await geminiGenerateContent(model, {
-        contents: [{ parts: [{ text: FOOD_PHOTO_PROMPT }, { inlineData: { mimeType: 'image/jpeg', data: cleanBase64 } }] }],
-        generationConfig: {
-          responseMimeType: 'application/json',
-          temperature: 0.1,
-          thinkingConfig: { thinkingBudget: 0 },
-        },
-      }, apiKey);
-      const rawText = response.ok ? response.data?.candidates?.[0]?.content?.parts?.[0]?.text : null;
-      if (!rawText) continue;
-      const parsed = JSON.parse(rawText);
-      if (parsed.isFood === false) throw new NotFoodError(String(parsed.seen || 'something else'));
-
-      const protein = Math.max(0, Math.round(Number(parsed.protein) || 0));
-      const carbs = Math.max(0, Math.round(Number(parsed.carbs) || 0));
-      const fats = Math.max(0, Math.round(Number(parsed.fats) || 0));
-      const calories = Math.round(Number(parsed.calories) || protein * 4 + carbs * 4 + fats * 9);
-      return {
-        name: String(parsed.name || 'Meal'),
-        portion: String(parsed.portion || '1 serving'),
-        calories,
-        protein,
-        carbs,
-        fats,
-        confidenceScore: Math.min(100, Math.max(0, Math.round(Number(parsed.confidence) || 70))),
-        detectedItems: Array.isArray(parsed.detectedItems) && parsed.detectedItems.length > 0
-          ? parsed.detectedItems.map(String)
-          : [String(parsed.name || 'Meal')],
-        imageUri,
-        healthNote: parsed.healthNote ? String(parsed.healthNote) : undefined,
-      };
-    } catch (err) {
-      if (err instanceof NotFoodError) throw err;
-      // Try the next model.
-    }
-  }
-  throw new FoodScanUnavailableError("Couldn't read this photo right now. Check your internet and try again.");
+  const answer = await askFoodAi(
+    [{ text: FOOD_PHOTO_PROMPT }, { inlineData: { mimeType: 'image/jpeg', data: cleanBase64 } }],
+    PHOTO_MODELS,
+    apiKey,
+  );
+  if (!answer) throw new FoodScanUnavailableError("Couldn't read this photo right now. Check your internet and try again.");
+  const { parsed, items } = answer;
+  return resultFromItems(String(parsed.name || items[0].name), items, {
+    confidenceScore: confidenceOf(parsed, 70),
+    imageUri,
+    healthNote: parsed.healthNote ? String(parsed.healthNote) : undefined,
+  });
 }
 
 /** Nutrition for one of the built-in sample meals (no AI call needed). */
@@ -344,70 +362,56 @@ export function analyzePresetMeal(preset: PresetFoodMeal): FoodAnalysisResult {
 }
 
 const FOOD_TEXT_PROMPT =
-  'You are a sports nutritionist. The user typed what they ate. If the text does not describe food or drink ' +
-  '(e.g. objects, people, random words), reply with JSON {"isFood": false, "seen": "<what it is, 2-5 words>"}. ' +
-  'Otherwise reply with JSON {"isFood": true, "name": "<short meal name>", "portion": "<total portion>", "calories": <kcal>, ' +
-  '"protein": <g>, "carbs": <g>, "fats": <g>, "confidence": <0-100>, "detectedItems": ["<item with amount>", ...], ' +
-  '"healthNote": "<one short sentence>"}. Use stated quantities; otherwise typical Indian home portions. ' +
-  'Calories must roughly equal protein*4 + carbs*4 + fats*9.\n\nThe user typed: ';
+  'You are an expert Indian sports nutritionist. The user typed what they ate. If the text does not describe food or drink ' +
+  '(objects, people, random words), reply {"isFood": false, "seen": "<what it is, 2-5 words>"}.\n' +
+  LANGUAGE_GUIDE + '\n' +
+  'Use the amounts the user stated (pieces, katori, plate, grams, ml); when none is given use the usual serving.\n' +
+  ITEM_RULES + '\n' + RESULT_SHAPE + '\n\nFOOD TABLE (key=name [usual serving]):\n' + FOOD_CATALOGUE;
 
 /**
- * Nutrition for typed food ("2 roti, dal and 100 g paneer"). Uses the AI when available, otherwise
- * the built-in food list. Throws NotFoodError for text that isn't food and FoodScanUnavailableError
- * when nothing could be matched.
+ * Nutrition for typed food in English, Hindi or Bengali. When every food is in the built-in table
+ * the answer comes from the table at once (offline, and the same text always gives the same
+ * numbers). Otherwise the AI reads it, grounded on the table; without the AI the table's partial
+ * reading is used. Throws NotFoodError for text that isn't food, and FoodScanUnavailableError when
+ * nothing could be read.
  */
 export async function analyzeFoodFromText(inputQuery: string): Promise<FoodAnalysisResult> {
   const query = inputQuery.trim().slice(0, 300);
+  const local = parseMeal(query);
+  const complete = local.items.length > 0 && !local.unmatched.length && !local.unknownWords.length;
+  if (complete) return analyzeFoodFromName(query)!;
+
   const apiKey = await getActiveGeminiApiKey();
   if (query && (apiKey || isAiProxyAvailable())) {
-    for (const model of VISION_MODELS) {
-      try {
-        const response = await geminiGenerateContent(model, {
-          contents: [{ parts: [{ text: FOOD_TEXT_PROMPT + JSON.stringify(query) }] }],
-          generationConfig: { responseMimeType: 'application/json', temperature: 0.1, thinkingConfig: { thinkingBudget: 0 } },
-        }, apiKey);
-        const rawText = response.ok ? response.data?.candidates?.[0]?.content?.parts?.[0]?.text : null;
-        if (!rawText) continue;
-        const parsed = JSON.parse(rawText);
-        if (parsed.isFood === false) throw new NotFoodError(String(parsed.seen || 'not a food'));
-        const protein = Math.max(0, Math.round(Number(parsed.protein) || 0));
-        const carbs = Math.max(0, Math.round(Number(parsed.carbs) || 0));
-        const fats = Math.max(0, Math.round(Number(parsed.fats) || 0));
-        return {
-          name: String(parsed.name || query),
-          portion: String(parsed.portion || '1 serving'),
-          calories: Math.round(Number(parsed.calories) || protein * 4 + carbs * 4 + fats * 9),
-          protein,
-          carbs,
-          fats,
-          confidenceScore: Math.min(100, Math.max(0, Math.round(Number(parsed.confidence) || 70))),
-          detectedItems: Array.isArray(parsed.detectedItems) && parsed.detectedItems.length ? parsed.detectedItems.map(String) : [query],
-          healthNote: parsed.healthNote ? String(parsed.healthNote) : undefined,
-        };
-      } catch (err) {
-        if (err instanceof NotFoodError) throw err;
-      }
+    const known = local.items.length
+      ? `\n\nThe app already recognised: ${local.items.map(i => `${i.foodId}: ${i.amount}`).join('; ')}. Keep these unless the text says otherwise, and add what is missing.`
+      : '';
+    const answer = await askFoodAi([{ text: `${FOOD_TEXT_PROMPT}${known}\n\nThe user typed: ${JSON.stringify(query)}` }], TEXT_MODELS, apiKey);
+    if (answer) {
+      const { parsed, items } = answer;
+      return resultFromItems(String(parsed.name || titleCase(query)), items, {
+        confidenceScore: confidenceOf(parsed),
+        healthNote: parsed.healthNote ? String(parsed.healthNote) : undefined,
+      });
     }
   }
-  const local = analyzeFoodFromName(query);
-  if (local) return local;
+  const partial = analyzeFoodFromName(query);
+  if (partial) return partial;
   throw new FoodScanUnavailableError(
-    "Couldn't recognise that as food. Try simple names like \"2 roti, dal and curd\" or \"200 g chicken with rice\"."
+    "Couldn't recognise that as food. Try names like \"2 roti, dal and curd\", \"bhaat, dal, macher jhol\" or \"200 g chicken with rice\"."
   );
 }
 
 const FOOD_CORRECTION_PROMPT =
-  'You are a sports nutritionist. An earlier estimate of a meal is given as JSON, followed by a correction the user typed ' +
-  '(for example a different dish, different amounts, or items to add or remove). Apply the correction to the estimate: keep ' +
-  'everything the user did not mention, change only what they did, and recalculate the totals. Reply with JSON ' +
-  '{"name": "<short meal name>", "portion": "<total portion>", "calories": <kcal>, "protein": <g>, "carbs": <g>, "fats": <g>, ' +
-  '"confidence": <0-100>, "detectedItems": ["<item with amount>", ...], "healthNote": "<one short sentence>"}. ' +
-  'Calories must roughly equal protein*4 + carbs*4 + fats*9. Numbers only, no ranges.';
+  'You are an expert Indian sports nutritionist. An earlier estimate of a meal is given as JSON (its items, with table keys), ' +
+  'followed by a correction the user typed (a different dish, different amounts, or items to add or remove). Apply the ' +
+  'correction: keep every item the user did not mention exactly as it is, change only what they did.\n' +
+  LANGUAGE_GUIDE + '\n' + ITEM_RULES + '\n' + RESULT_SHAPE + '\n\nFOOD TABLE (key=name [usual serving]):\n' + FOOD_CATALOGUE;
 
 /**
- * Re-works an existing estimate from a typed correction ("it was 3 rotis, no rice, add a bowl of dal").
- * Uses the AI when available; without it the correction is read as a fresh description of the meal.
- * The photo (imageUri) of the original estimate is kept.
+ * Re-works an existing estimate from a typed correction ("it was 3 rotis, no rice, add a bowl of dal",
+ * "ruti 3 te, bhaat noy"). Uses the AI when available; without it the correction is read as a fresh
+ * description of the meal. The photo (imageUri) of the original estimate is kept.
  */
 export async function refineFoodAnalysis(current: FoodAnalysisResult, correction: string): Promise<FoodAnalysisResult> {
   const note = correction.trim().slice(0, 300);
@@ -416,42 +420,23 @@ export async function refineFoodAnalysis(current: FoodAnalysisResult, correction
   if (apiKey || isAiProxyAvailable()) {
     const estimate = {
       name: current.name,
-      portion: current.portion,
+      items: current.items?.length
+        ? current.items.map(i => ({ key: i.foodId ?? null, name: i.name, amount: i.amount, grams: i.grams }))
+        : current.detectedItems,
       calories: Math.round(current.calories),
-      protein: Math.round(current.protein),
-      carbs: Math.round(current.carbs),
-      fats: Math.round(current.fats),
-      detectedItems: current.detectedItems,
     };
-    for (const model of VISION_MODELS) {
-      try {
-        const response = await geminiGenerateContent(model, {
-          contents: [{
-            parts: [{ text: `${FOOD_CORRECTION_PROMPT}\n\nEarlier estimate: ${JSON.stringify(estimate)}\n\nThe user's correction: ${JSON.stringify(note)}` }],
-          }],
-          generationConfig: { responseMimeType: 'application/json', temperature: 0.1, thinkingConfig: { thinkingBudget: 0 } },
-        }, apiKey);
-        const rawText = response.ok ? response.data?.candidates?.[0]?.content?.parts?.[0]?.text : null;
-        if (!rawText) continue;
-        const parsed = JSON.parse(rawText);
-        const protein = Math.max(0, Math.round(Number(parsed.protein) || 0));
-        const carbs = Math.max(0, Math.round(Number(parsed.carbs) || 0));
-        const fats = Math.max(0, Math.round(Number(parsed.fats) || 0));
-        return {
-          name: String(parsed.name || current.name),
-          portion: String(parsed.portion || current.portion),
-          calories: Math.round(Number(parsed.calories) || protein * 4 + carbs * 4 + fats * 9),
-          protein,
-          carbs,
-          fats,
-          confidenceScore: Math.min(100, Math.max(0, Math.round(Number(parsed.confidence) || current.confidenceScore))),
-          detectedItems: Array.isArray(parsed.detectedItems) && parsed.detectedItems.length ? parsed.detectedItems.map(String) : current.detectedItems,
-          imageUri: current.imageUri,
-          healthNote: parsed.healthNote ? String(parsed.healthNote) : current.healthNote,
-        };
-      } catch {
-        // Try the next model.
-      }
+    const answer = await askFoodAi(
+      [{ text: `${FOOD_CORRECTION_PROMPT}\n\nEarlier estimate: ${JSON.stringify(estimate)}\n\nThe user's correction: ${JSON.stringify(note)}` }],
+      TEXT_MODELS,
+      apiKey,
+    );
+    if (answer) {
+      const { parsed, items } = answer;
+      return resultFromItems(String(parsed.name || current.name), items, {
+        confidenceScore: confidenceOf(parsed, current.confidenceScore),
+        imageUri: current.imageUri,
+        healthNote: parsed.healthNote ? String(parsed.healthNote) : current.healthNote,
+      });
     }
   }
   const local = analyzeFoodFromName(note);

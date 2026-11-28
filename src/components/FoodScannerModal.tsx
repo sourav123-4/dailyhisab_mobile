@@ -55,7 +55,11 @@ const MACRO_KEYS: MacroKey[] = ['calories', 'protein', 'carbs', 'fats'];
 const MEAL_TYPES: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 const MEAL_EMOJI: Record<MealType, string> = { breakfast: '🍳', lunch: '🥗', dinner: '🥩', snack: '🍎' };
 const QUICK_TEXT_MEALS = [
+  '1 plate bhaat, dal, macher jhol',
+  '4 luchi & alur dom',
   '2 roti, dal and sabzi',
+  'muri & chanachur',
+  '6 phuchka',
   '200g chicken breast & rice',
   '4 boiled eggs & 2 toast',
   '1 scoop whey & 1 banana',
@@ -258,11 +262,11 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
     setIsScanning(true);
     setCapturedPhotoUri(uri);
     try {
-      // A ~768 px JPEG is plenty to recognise food and uploads in a moment, unlike a full camera photo.
+      // ~1024 px is enough detail to count rotis and tell dishes apart, and still uploads quickly.
       const context = ImageManipulator.manipulate(uri);
-      context.resize({ width: 768, height: null });
+      context.resize({ width: 1024, height: null });
       const rendered = await context.renderAsync();
-      const small = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.7, base64: true });
+      const small = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.8, base64: true });
       const res = await analyzeFoodFromImage(uri, small.base64 || '');
       if (scanId !== scanIdRef.current) return;
       setSource('ai_vision');
@@ -605,7 +609,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
                   <View style={styles.inputRow}>
                     <TextInput
                       style={styles.textInput}
-                      placeholder="e.g. 2 roti, dal and 100 g paneer"
+                      placeholder="e.g. 2 roti, dal ar macher jhol · দুটো রুটি আর ডাল"
                       placeholderTextColor={theme.subtle}
                       value={inputText}
                       onChangeText={setInputText}
@@ -764,7 +768,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
                     style={styles.correctionInput}
                     value={correctionText}
                     onChangeText={setCorrectionText}
-                    placeholder="e.g. it was 3 rotis, no rice, add a bowl of dal"
+                    placeholder="e.g. 3 roti not 2, no rice, add 1 katori dal"
                     placeholderTextColor={theme.subtle}
                     multiline
                     maxLength={300}
@@ -781,7 +785,29 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
                 </View>
 
                 {/* Detected Ingredients */}
-                {source !== 'preset' && analysisResult.detectedItems && analysisResult.detectedItems.length > 0 && (
+                {/* Each food with its amount and calories: the totals are their sum. */}
+                {source !== 'preset' && analysisResult.items && analysisResult.items.length > 0 ? (
+                  <View style={styles.card}>
+                    <Text style={styles.cardTitle}>What was found · {analysisResult.items.length} item{analysisResult.items.length === 1 ? '' : 's'}</Text>
+                    {analysisResult.items.map((item, idx) => (
+                      <View key={idx} style={[styles.itemRow, idx > 0 && styles.itemRowBorder]}>
+                        <View style={styles.itemMain}>
+                          <Text style={styles.itemName} numberOfLines={2}>{item.name}</Text>
+                          <Text style={styles.itemAmount} numberOfLines={1}>{item.amount}</Text>
+                        </View>
+                        <View style={styles.itemNumbers}>
+                          <Text style={styles.itemKcal}>{Math.round(item.calories * portionMultiplier)} kcal</Text>
+                          <Text style={styles.itemMacros}>
+                            P {Math.round(item.protein * portionMultiplier)} · C {Math.round(item.carbs * portionMultiplier)} · F {Math.round(item.fats * portionMultiplier)}
+                          </Text>
+                        </View>
+                      </View>
+                    ))}
+                    <Text style={styles.itemHint}>
+                      Wrong food or amount? Type a fix above, e.g. "3 roti not 2" or "bhaat half plate".
+                    </Text>
+                  </View>
+                ) : source !== 'preset' && analysisResult.detectedItems && analysisResult.detectedItems.length > 0 && (
                   <View style={styles.card}>
                     <Text style={styles.cardTitle}>What was found</Text>
                     <View style={styles.ingredientsChips}>
@@ -890,7 +916,7 @@ function ScanningOverlay({ photoUri, fromText, onCancel }: { photoUri: string | 
             <View key={label} style={[styles.stepDot, i <= step && styles.stepDotOn]} />
           ))}
         </View>
-        <Text style={styles.scanningSubtitle}>Usually takes 2–5 seconds</Text>
+        <Text style={styles.scanningSubtitle}>Usually takes 3–8 seconds</Text>
         <TouchableOpacity onPress={onCancel} style={styles.scanCancelBtn} activeOpacity={0.8}>
           <Text style={styles.scanCancelText}>Cancel</Text>
         </TouchableOpacity>
@@ -1507,6 +1533,23 @@ const makeStyles = (t: AppTheme) => {
       fontSize: 14,
       fontWeight: '800',
     },
+    itemRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingVertical: 8,
+    },
+    itemRowBorder: {
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: line,
+    },
+    itemMain: { flex: 1, minWidth: 0 },
+    itemName: { color: t.text, fontSize: 14, fontWeight: '700' },
+    itemAmount: { color: t.muted, fontSize: 12, marginTop: 2 },
+    itemNumbers: { alignItems: 'flex-end' },
+    itemKcal: { color: t.text, fontSize: 14, fontWeight: '800' },
+    itemMacros: { color: t.muted, fontSize: 11, marginTop: 2 },
+    itemHint: { color: t.subtle, fontSize: 11, marginTop: 8, lineHeight: 15 },
     ingredientsChips: {
       flexDirection: 'row',
       flexWrap: 'wrap',
