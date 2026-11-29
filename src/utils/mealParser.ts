@@ -125,6 +125,66 @@ const ALIASES: AliasEntry[] = INDIAN_FOODS.flatMap(food =>
   }),
 ).sort((a, b) => b.alias.length - a.alias.length);
 
+// ---------- Spelling tolerance ----------
+
+/** Every Roman word that appears in a food name, plus amount and filler words. */
+const KNOWN_WORDS = new Set<string>([
+  ...ALIASES.filter(a => a.latin).flatMap(a => a.alias.split(' ')),
+  ...Object.keys(NUMBER_WORDS),
+  ...Object.keys(UNIT_WORDS),
+  ...Object.keys(SIZE_WORDS),
+  ...FILLER,
+]);
+/** Single-word Roman food names that a misspelt word can be matched to. */
+const FOOD_WORDS = [...new Set(ALIASES.filter(a => a.latin && !a.alias.includes(' ')).map(a => a.alias))];
+
+function editDistance(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i += 1) {
+    const cur = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      best = Math.min(best, cur[j]);
+    }
+    if (best > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/**
+ * Corrects misspelt food words ("chiken" → "chicken", "panner" → "paneer", "chapatti" → "chapati"):
+ * an unknown word of 4+ letters becomes the one food word within 1 edit (2 for 7+ letters) that
+ * starts with the same letter. Ambiguous or distant words are left for the AI.
+ */
+export function correctSpelling(clean: string): { text: string; fixes: [string, string][] } {
+  const fixes: [string, string][] = [];
+  const text = clean.replace(/[a-z]{4,}/g, word => {
+    if (KNOWN_WORDS.has(word) || KNOWN_WORDS.has(word.replace(/(?:es|s|er|r)$/, ''))) return word;
+    const max = word.length >= 7 ? 2 : 1;
+    let best: string | null = null;
+    let bestD = max + 1;
+    let tie = false;
+    for (const cand of FOOD_WORDS) {
+      if (cand[0] !== word[0] || cand.length < 3) continue;
+      const d = editDistance(word, cand, max);
+      if (d < bestD) {
+        best = cand;
+        bestD = d;
+        tie = false;
+      } else if (d === bestD && d <= max && cand !== best) {
+        tie = true;
+      }
+    }
+    if (!best || bestD > max || tie) return word;
+    fixes.push([word, best]);
+    return best;
+  });
+  return { text, fixes };
+}
+
 type Span = { start: number; end: number };
 type FoodHit = Span & { food: FoodEntry };
 type QtyHit = Span & { count: number; unit: Unit | null; used?: boolean };
@@ -234,7 +294,7 @@ function describe(food: FoodEntry, qty: QtyHit | undefined, grams: number, size:
  * each food: numbers, units (katori, plate, piece, g, ml) and size words (small, boro).
  */
 export function parseMeal(text: string): ParsedMeal {
-  const clean = normalizeFoodText(text);
+  const clean = correctSpelling(normalizeFoodText(text)).text;
   const items: MealItem[] = [];
   const unmatched: string[] = [];
   const unknownWords: string[] = [];

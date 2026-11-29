@@ -1,4 +1,4 @@
-import { mealTotals, parseMeal } from '../mealParser';
+import { correctSpelling, mealTotals, parseMeal } from '../mealParser';
 import { INDIAN_FOODS } from '../../data/indianFoods';
 import { itemsFromAi, analyzeFoodFromName } from '../../services/nutritionAiService';
 
@@ -58,6 +58,25 @@ describe('parseMeal', () => {
     expect(read('boiled potato')).toEqual([['aloo_sabzi', 150]]);
     expect(parseMeal('boiled potato').items.some(i => i.foodId === 'oil')).toBe(false);
     expect(read('eggplant')).toEqual([['baingan_bharta', 150]]);
+  });
+
+  it('knows chilka and chilla, with tea', () => {
+    expect(read('2 chilka with tea')).toEqual([['chilka_roti', 120], ['tea', 120]]);
+    expect(read('2 besan chilla')).toEqual([['besan_chilla', 140]]);
+    expect(read('3 cheela and 1 cup chai')).toEqual([['besan_chilla', 210], ['tea', 120]]);
+    expect(parseMeal('2 chilka with tea').unknownWords).toEqual([]);
+  });
+
+  it('corrects small spelling mistakes', () => {
+    expect(read('200g chiken breast')).toEqual([['chicken_breast', 200]]);
+    expect(read('100 g panner')).toEqual([['paneer', 100]]);
+    expect(read('2 chapatti')).toEqual([['roti', 80]]);
+    expect(read('bhat dal')).toEqual([['rice', 250], ['dal', 150]]);
+  });
+
+  it('does not force unknown foods into a wrong match', () => {
+    expect(correctSpelling('quinoa bowl').fixes).toEqual([]);
+    expect(correctSpelling('with lots of masala').fixes).toEqual([]);
   });
 
   it('reports what it could not read', () => {

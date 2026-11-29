@@ -266,14 +266,21 @@ export function itemsFromAi(rawItems: unknown): MealItem[] {
   return out;
 }
 
-type AiCall = { model: string; thinking: number };
+type AiCall = { model: string; thinking: number; timeoutMs: number };
 // Photos get a short thinking budget on the stronger model: counting pieces and judging portions
-// is where accuracy is won. The lite model without thinking is the fast fallback.
-const PHOTO_MODELS: AiCall[] = [{ model: 'gemini-2.5-flash', thinking: 1024 }, { model: 'gemini-2.5-flash-lite', thinking: 0 }];
-const TEXT_MODELS: AiCall[] = [{ model: 'gemini-2.5-flash', thinking: 512 }, { model: 'gemini-2.5-flash-lite', thinking: 0 }];
+// is where accuracy is won. Typed food only needs the foods and amounts read, so the fast lite
+// model answers first. Every call has a time limit, so a slow answer never keeps the user waiting.
+const PHOTO_MODELS: AiCall[] = [
+  { model: 'gemini-2.5-flash', thinking: 512, timeoutMs: 18000 },
+  { model: 'gemini-2.5-flash-lite', thinking: 0, timeoutMs: 10000 },
+];
+const TEXT_MODELS: AiCall[] = [
+  { model: 'gemini-2.5-flash-lite', thinking: 0, timeoutMs: 7000 },
+  { model: 'gemini-2.5-flash', thinking: 0, timeoutMs: 9000 },
+];
 
 async function askFoodAi(parts: Record<string, unknown>[], calls: AiCall[], apiKey: string | null) {
-  const request = (model: string, thinking: number, withSchema: boolean) =>
+  const request = (model: string, thinking: number, timeoutMs: number, withSchema: boolean) =>
     geminiGenerateContent(model, {
       contents: [{ parts }],
       generationConfig: {
@@ -282,12 +289,12 @@ async function askFoodAi(parts: Record<string, unknown>[], calls: AiCall[], apiK
         temperature: 0.1,
         thinkingConfig: { thinkingBudget: thinking },
       },
-    }, apiKey || undefined);
-  for (const { model, thinking } of calls) {
+    }, apiKey || undefined, timeoutMs);
+  for (const { model, thinking, timeoutMs } of calls) {
     try {
-      let response = await request(model, thinking, true);
+      let response = await request(model, thinking, timeoutMs, true);
       // A model that refuses the answer schema still follows the JSON shape described in the prompt.
-      if (!response.ok && response.status === 400) response = await request(model, thinking, false);
+      if (!response.ok && response.status === 400) response = await request(model, thinking, timeoutMs, false);
       const rawText = response.ok
         ? (response.data?.candidates?.[0]?.content?.parts || []).map((p: { text?: string }) => p.text || '').join('')
         : null;

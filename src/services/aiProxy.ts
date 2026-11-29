@@ -32,16 +32,39 @@ async function proxyFetch(path: string, init: RequestInit): Promise<AiResult> {
  * Gemini generateContent. A key the user saved on their own device is used directly;
  * otherwise the request goes through the proxy, which holds the app's key.
  */
-export async function geminiGenerateContent(model: string, body: Record<string, unknown>, userKey?: string): Promise<AiResult> {
+export async function geminiGenerateContent(
+  model: string,
+  body: Record<string, unknown>,
+  userKey?: string,
+  timeoutMs?: number,
+): Promise<AiResult> {
+  if (!timeoutMs) return geminiRequest(model, body, userKey);
+  // A slow answer is dropped (status 0) so the caller can fall back instead of keeping the user waiting.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<AiResult>(resolve => {
+    timer = setTimeout(() => resolve({ ok: false, status: 0, data: null }), timeoutMs);
+  });
+  try {
+    return await Promise.race([geminiRequest(model, body, userKey), timeout]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function geminiRequest(model: string, body: Record<string, unknown>, userKey?: string): Promise<AiResult> {
   const path = `/v1beta/models/${model}:generateContent`;
   const init = { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
   if (userKey) {
-    const res = await fetch(`https://generativelanguage.googleapis.com${path}`, {
-      method: 'POST',
-      headers: { ...init.headers, 'x-goog-api-key': userKey },
-      body: init.body,
-    });
-    return { ok: res.ok, status: res.status, data: res.ok ? await res.json() : null };
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com${path}`, {
+        method: 'POST',
+        headers: { ...init.headers, 'x-goog-api-key': userKey },
+        body: init.body,
+      });
+      return { ok: res.ok, status: res.status, data: res.ok ? await res.json().catch(() => null) : null };
+    } catch {
+      return { ok: false, status: 503, data: null };
+    }
   }
   return proxyFetch(`/gemini${path}`, init);
 }
