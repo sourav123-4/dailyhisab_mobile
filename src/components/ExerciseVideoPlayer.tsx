@@ -47,8 +47,9 @@ export function ExerciseVideoPlayer({ exercise, compact = false }: { exercise: E
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
-      const remote = lookup ? await fetchExerciseVideoUrl(lookup) : null;
-      const local = remote ? null : localDemoVideo(exercise.id);
+      // A built-in clip plays at once, offline and without sign-in; otherwise ExerciseDB.
+      const local = localDemoVideo(exercise.id);
+      const remote = !local && lookup ? await fetchExerciseVideoUrl(lookup) : null;
       if (cancelled) return;
       setReady(false);
       setFailed(false);
@@ -200,15 +201,15 @@ export function ExerciseVideoPlayer({ exercise, compact = false }: { exercise: E
             {exercise.primaryMuscles[0]?.replace(/\s*\(.*\)/, '') || 'Target'}
           </Text>
         </View>
-        {hasVideo && source === 'exercisedb' ? (
+        {hasVideo && (source === 'exercisedb' || (source === 'local' && localDemoVideo(exercise.id)?.showsMuscles)) ? (
           <View style={[styles.legend, styles.legendBottom]} pointerEvents="none">
             <View style={styles.legendDot} />
             <Text style={styles.legendText}>Working muscle</Text>
           </View>
         ) : null}
         {hasVideo && source === 'local' && localDemoVideo(exercise.id)?.credit ? (
-          <View style={[styles.legend, styles.legendBottom]} pointerEvents="none">
-            <Text style={styles.creditText}>{localDemoVideo(exercise.id)?.credit}</Text>
+          <View style={[styles.legend, styles.creditPos]} pointerEvents="none">
+            <Text style={styles.creditText} numberOfLines={1}>{localDemoVideo(exercise.id)?.credit}</Text>
           </View>
         ) : null}
       </View>
@@ -306,6 +307,14 @@ const styles = StyleSheet.create({
     top: undefined,
     bottom: 10,
   },
+  // bottom-right, clear of the 'Working muscle' label (bottom-left) and the body map (top-right)
+  creditPos: {
+    top: undefined,
+    left: undefined,
+    right: 8,
+    bottom: 10,
+    paddingVertical: 3,
+  },
   legend: {
     position: 'absolute',
     left: 10,
@@ -326,7 +335,7 @@ const styles = StyleSheet.create({
   },
   creditText: {
     color: '#ffffff',
-    fontSize: 10,
+    fontSize: 9,
     fontWeight: '600',
   },
   legendText: {

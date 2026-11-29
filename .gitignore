@@ -51,3 +51,6 @@ scratch/
 # release signing key and its password (never commit)
 credentials/
 *.keystore
+
+# Exercise-demo 3D model (14 MB, CC BY-SA): download with tools/exercise-anim/fetch_model.sh
+tools/exercise-anim/models/*.glb
