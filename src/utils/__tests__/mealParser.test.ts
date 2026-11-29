@@ -112,3 +112,13 @@ describe('analyzeFoodFromName', () => {
     expect(r.calories).toBe(367);
   });
 });
+
+describe('extractJson', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { extractJson } = require('../../services/nutritionAiService');
+  it('reads plain, fenced and wrapped JSON', () => {
+    expect(extractJson('{"a":1}')).toEqual({ a: 1 });
+    expect(extractJson('```json\n{"a":2}\n```')).toEqual({ a: 2 });
+    expect(extractJson('Here you go: {"a":3} hope it helps')).toEqual({ a: 3 });
+  });
+});

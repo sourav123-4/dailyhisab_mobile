@@ -1,6 +1,6 @@
 import { deleteSecret, getSecret, setSecret } from './secureStorage';
 import { AIChatMessage, UserProfile } from '../types/fitness';
-import { ACTIVE_ENV } from '../config/active-env';
+import { GEMINI_SMART_MODELS } from '../config/aiModels';
 import { localDateISO } from '../utils/date';
 import { waterOn } from '../utils/water';
 import { geminiGenerateContent, groqChatViaProxy, isAiProxyAvailable } from './aiProxy';
@@ -214,8 +214,7 @@ export async function generateFitnessAdviceWithGemini(
 
   const system = buildCoachInstructions(profile, context);
   const turns = buildConversation(chatHistory, prompt);
-  const preferred = (ACTIVE_ENV.GEMINI_MODEL || 'gemini-2.5-flash').trim();
-  const models = Array.from(new Set([preferred, 'gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite']));
+  const models = GEMINI_SMART_MODELS;
 
   let lastStatus = 0;
   for (const model of models) {
@@ -305,7 +304,7 @@ export async function analyzeFoodWithGemini(
   input: { textDescription?: string; base64Jpeg?: string }
 ): Promise<FoodNutritionAnalysis> {
   const apiKey = await getActiveGeminiApiKey();
-  const model = (ACTIVE_ENV.GEMINI_MODEL || 'gemini-2.5-flash').trim();
+  const model = GEMINI_SMART_MODELS[0];
 
   // Send to Gemini (personal key or signed-in proxy); otherwise use heuristics below
   if (apiKey || isAiProxyAvailable()) {

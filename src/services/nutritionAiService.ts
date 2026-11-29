@@ -1,6 +1,7 @@
 import { MealType } from '../types/fitness';
 import { getActiveGeminiApiKey } from './geminiAiService';
 import { geminiGenerateContent, isAiProxyAvailable } from './aiProxy';
+import { GEMINI_FAST_MODELS, GEMINI_SMART_MODELS } from '../config/aiModels';
 import { INDIAN_FOODS, foodById, nutritionFor } from '../data/indianFoods';
 import { MealItem, itemLabel, mealTotals, parseMeal } from '../utils/mealParser';
 
@@ -270,36 +271,70 @@ type AiCall = { model: string; thinking: number; timeoutMs: number };
 // Photos get a short thinking budget on the stronger model: counting pieces and judging portions
 // is where accuracy is won. Typed food only needs the foods and amounts read, so the fast lite
 // model answers first. Every call has a time limit, so a slow answer never keeps the user waiting.
-const PHOTO_MODELS: AiCall[] = [
-  { model: 'gemini-2.5-flash', thinking: 512, timeoutMs: 18000 },
-  { model: 'gemini-2.5-flash-lite', thinking: 0, timeoutMs: 10000 },
-];
-const TEXT_MODELS: AiCall[] = [
-  { model: 'gemini-2.5-flash-lite', thinking: 0, timeoutMs: 7000 },
-  { model: 'gemini-2.5-flash', thinking: 0, timeoutMs: 9000 },
-];
+// Model names come from the shared list (auto-updating -latest aliases first; Google retires fixed
+// versions). Photos: the strong model may think briefly; typed food uses the fast model first.
+const PHOTO_MODELS: AiCall[] = GEMINI_SMART_MODELS.slice(0, 3).map((model, i) => ({ model, thinking: i === 0 ? 512 : 0, timeoutMs: i === 0 ? 25000 : 15000 }));
+const TEXT_MODELS: AiCall[] = GEMINI_FAST_MODELS.slice(0, 3).map(model => ({ model, thinking: 0, timeoutMs: 9000 }));
+
+/** Why the AI could not answer, for a message the person can act on. */
+export type AiFailure = 'signin' | 'busy' | 'timeout' | 'unavailable';
+let lastFailure: AiFailure = 'unavailable';
+const failureFrom = (status: number): AiFailure =>
+  // 401 comes from our proxy (sign-in); 403 would be Google refusing the app's key, not the person.
+  status === 401 ? 'signin' : status === 429 ? 'busy' : status === 0 ? 'timeout' : 'unavailable';
+
+/** The JSON object in a model reply, also when it is wrapped in ```json fences or extra text. */
+export function extractJson(raw: string): unknown {
+  const text = raw.replace(/```(?:json)?/gi, '').trim();
+  try {
+    return JSON.parse(text);
+  } catch {
+    const a = text.indexOf('{');
+    const b = text.lastIndexOf('}');
+    if (a >= 0 && b > a) return JSON.parse(text.slice(a, b + 1));
+    throw new Error('no JSON in reply');
+  }
+}
+
+export function aiFailureMessage(kind: AiFailure = lastFailure): string {
+  switch (kind) {
+    case 'signin':
+      return 'Your sign-in has expired. Sign out and sign in again, then scan.';
+    case 'busy':
+      return 'Too many scans in a minute. Wait a moment and try again.';
+    case 'timeout':
+      return 'The scan took too long. Check your internet and try again.';
+    default:
+      return "The food scanner is not answering right now. Try again in a minute, or type what you ate.";
+  }
+}
 
 async function askFoodAi(parts: Record<string, unknown>[], calls: AiCall[], apiKey: string | null) {
-  const request = (model: string, thinking: number, timeoutMs: number, withSchema: boolean) =>
+  const request = (model: string, thinking: number, timeoutMs: number, full: boolean) =>
     geminiGenerateContent(model, {
       contents: [{ parts }],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        ...(withSchema ? { responseSchema: RESPONSE_SCHEMA } : {}),
-        temperature: 0.1,
-        thinkingConfig: { thinkingBudget: thinking },
-      },
+      generationConfig: full
+        ? { responseMimeType: 'application/json', responseSchema: RESPONSE_SCHEMA, temperature: 0.1, thinkingConfig: { thinkingBudget: thinking } }
+        : { responseMimeType: 'application/json', temperature: 0.1 },
     }, apiKey || undefined, timeoutMs);
+  lastFailure = 'unavailable';
   for (const { model, thinking, timeoutMs } of calls) {
     try {
       let response = await request(model, thinking, timeoutMs, true);
-      // A model that refuses the answer schema still follows the JSON shape described in the prompt.
+      // A newer model may reject the answer schema or the thinking setting: ask again plainly; the
+      // prompt still describes the JSON shape.
       if (!response.ok && response.status === 400) response = await request(model, thinking, timeoutMs, false);
+      if (!response.ok) {
+        lastFailure = failureFrom(response.status);
+        // Signed out or rate-limited: other models will not help.
+        if (lastFailure === 'signin' || lastFailure === 'busy') return null;
+        continue;
+      }
       const rawText = response.ok
         ? (response.data?.candidates?.[0]?.content?.parts || []).map((p: { text?: string }) => p.text || '').join('')
         : null;
       if (!rawText) continue;
-      const parsed = JSON.parse(rawText);
+      const parsed = extractJson(rawText) as Record<string, any>;
       if (parsed?.isFood === false) throw new NotFoodError(String(parsed.seen || 'something else'));
       const items = itemsFromAi(parsed?.items);
       if (!items.length) continue;
@@ -343,7 +378,7 @@ export async function analyzeFoodFromImage(imageUri: string, base64Data: string)
     PHOTO_MODELS,
     apiKey,
   );
-  if (!answer) throw new FoodScanUnavailableError("Couldn't read this photo right now. Check your internet and try again.");
+  if (!answer) throw new FoodScanUnavailableError(aiFailureMessage());
   const { parsed, items } = answer;
   return resultFromItems(String(parsed.name || items[0].name), items, {
     confidenceScore: confidenceOf(parsed, 70),

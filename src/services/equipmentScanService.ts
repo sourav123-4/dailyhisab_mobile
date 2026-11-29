@@ -1,3 +1,4 @@
+import { GEMINI_SMART_MODELS } from '../config/aiModels';
 import { GearId } from '../types/fitness';
 import { getActiveGeminiApiKey } from './geminiAiService';
 import { geminiGenerateContent, isAiProxyAvailable } from './aiProxy';
@@ -40,7 +41,7 @@ export async function scanEquipmentPhoto(base64Jpeg: string): Promise<EquipmentS
     throw new EquipmentScanUnavailableError('Sign in (or add an AI key in Coach settings) to scan equipment.');
   }
   const data = base64Jpeg.replace(/^data:image\/\w+;base64,/, '');
-  for (const model of ['gemini-2.5-flash', 'gemini-2.5-flash-lite']) {
+  for (const model of GEMINI_SMART_MODELS) {
     try {
       const res = await geminiGenerateContent(model, {
         contents: [{ parts: [{ text: PROMPT }, { inlineData: { mimeType: 'image/jpeg', data } }] }],
