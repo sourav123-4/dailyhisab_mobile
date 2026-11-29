@@ -155,7 +155,7 @@ export const BudgetsScreen = React.memo(function BudgetsScreen({
       {/* ========================================================================= */}
       {/* 1. HERO CARD */}
       {/* ========================================================================= */}
-      <View style={[styles.heroCard, { backgroundColor: '#3b0764', borderColor: '#7c3aed' }]}>
+      <View style={[styles.heroCard, { backgroundColor: theme.hero, borderColor: theme.heroBorder }]}>
         <View style={styles.heroTopRow}>
           <View style={[styles.heroIconBox, { backgroundColor: 'rgba(124, 58, 237, 0.35)', borderColor: '#a78bfa' }]}>
             <AppIcon name="wallet" size={24} color="#c4b5fd" />

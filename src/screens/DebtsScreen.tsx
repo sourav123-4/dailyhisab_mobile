@@ -230,7 +230,7 @@ export const DebtsScreen = React.memo(function DebtsScreen({
   return (
     <View style={styles.container}>
       {/* 1. UDHAR & DEBTS HERO OVERVIEW CARD */}
-      <View style={styles.heroCard}>
+      <View style={[styles.heroCard, { backgroundColor: theme.hero, borderColor: theme.heroBorder, shadowColor: theme.hero }]}>
         {/* Top Tag Row */}
         <View style={styles.heroTopRow}>
           <View style={styles.heroBadge}>
@@ -305,8 +305,8 @@ export const DebtsScreen = React.memo(function DebtsScreen({
             style={[
               styles.kpiIconBox,
               {
-                backgroundColor: theme.dark ? '#062d1f' : '#dcfce7',
-                borderColor: theme.dark ? '#047857' : '#bbf7d0',
+                backgroundColor: theme.successSoft,
+                borderColor: theme.successSoft,
               },
             ]}
           >
@@ -315,7 +315,7 @@ export const DebtsScreen = React.memo(function DebtsScreen({
           <Text style={[styles.kpiTitle, { color: theme.subtle }]} numberOfLines={1}>
             To Receive
           </Text>
-          <Text style={[styles.kpiAmountGreen, { color: theme.dark ? '#4ade80' : '#16a34a' }]} numberOfLines={1}>
+          <Text style={[styles.kpiAmountGreen, { color: theme.success }]} numberOfLines={1}>
             {money(debtStats.totalLent, state.currency)}
           </Text>
           <Text style={[styles.kpiSubText, { color: theme.subtle }]} numberOfLines={1}>
@@ -337,8 +337,8 @@ export const DebtsScreen = React.memo(function DebtsScreen({
             style={[
               styles.kpiIconBox,
               {
-                backgroundColor: theme.dark ? '#3b0716' : '#fee2e2',
-                borderColor: theme.dark ? '#881337' : '#fecdd3',
+                backgroundColor: theme.dangerSoft,
+                borderColor: theme.dangerSoft,
               },
             ]}
           >
@@ -347,7 +347,7 @@ export const DebtsScreen = React.memo(function DebtsScreen({
           <Text style={[styles.kpiTitle, { color: theme.subtle }]} numberOfLines={1}>
             To Pay
           </Text>
-          <Text style={[styles.kpiAmountRed, { color: theme.dark ? '#fb7185' : '#e11d48' }]} numberOfLines={1}>
+          <Text style={[styles.kpiAmountRed, { color: theme.danger }]} numberOfLines={1}>
             {money(debtStats.totalBorrowed, state.currency)}
           </Text>
           <Text style={[styles.kpiSubText, { color: theme.subtle }]} numberOfLines={1}>
@@ -369,8 +369,8 @@ export const DebtsScreen = React.memo(function DebtsScreen({
             style={[
               styles.kpiIconBox,
               {
-                backgroundColor: theme.dark ? '#1e1b4b' : '#ede9fe',
-                borderColor: theme.dark ? '#4338ca' : '#ddd6fe',
+                backgroundColor: theme.primarySoft,
+                borderColor: theme.primarySoft,
               },
             ]}
           >
@@ -379,7 +379,7 @@ export const DebtsScreen = React.memo(function DebtsScreen({
           <Text style={[styles.kpiTitle, { color: theme.subtle }]} numberOfLines={1}>
             Settled
           </Text>
-          <Text style={[styles.kpiAmountPurple, { color: theme.dark ? '#c084fc' : '#7c3aed' }]} numberOfLines={1}>
+          <Text style={[styles.kpiAmountPurple, { color: theme.primary }]} numberOfLines={1}>
             {money(debtStats.totalSettled, state.currency)}
           </Text>
           <Text style={[styles.kpiSubText, { color: theme.subtle }]} numberOfLines={1}>
@@ -534,10 +534,8 @@ export const DebtsScreen = React.memo(function DebtsScreen({
                       styles.debtAvatarCircle,
                       {
                         backgroundColor: isSettled
-                          ? theme.dark ? '#062d1f' : '#dcfce7'
-                          : isLent
-                          ? theme.dark ? '#1e1b4b' : '#ede9fe'
-                          : theme.dark ? '#3b0716' : '#fee2e2',
+                          ?theme.successSoft: isLent
+                          ?theme.primarySoft:theme.dangerSoft,
                         borderColor: isSettled
                           ? '#10b981'
                           : isLent
@@ -596,8 +594,8 @@ export const DebtsScreen = React.memo(function DebtsScreen({
                           color: isSettled
                             ? theme.subtle
                             : isLent
-                            ? theme.dark ? '#4ade80' : '#16a34a'
-                            : theme.dark ? '#fb7185' : '#e11d48',
+                            ? theme.success
+                            : theme.danger,
                         },
                       ]}
                     >
@@ -687,8 +685,8 @@ export const DebtsScreen = React.memo(function DebtsScreen({
                       style={[
                         styles.iconOnlyActionBtn,
                         {
-                          backgroundColor: theme.dark ? '#3b0716' : '#fff1f2',
-                          borderColor: theme.dark ? '#881337' : '#fecdd3',
+                          backgroundColor: theme.surface,
+                          borderColor: theme.dangerSoft,
                         },
                       ]}
                       activeOpacity={0.7}

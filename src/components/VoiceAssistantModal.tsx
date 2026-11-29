@@ -213,14 +213,14 @@ export const VoiceAssistantModal = React.memo(function VoiceAssistantModal({
           {/* Header */}
           <View style={styles.cardHeader}>
             <View style={styles.headerTitleRow}>
-              <View style={[styles.headerIconBadge, { backgroundColor: theme.dark ? '#312e81' : '#ede9fe' }]}>
+              <View style={[styles.headerIconBadge, { backgroundColor: theme.primarySoft }]}>
                 <AppIcon name="voice" size={16} color="#7c3aed" />
               </View>
               <Text style={[styles.modalTitle, { color: theme.text }]}>Voice AI Assistant</Text>
             </View>
             <TouchableOpacity
               onPress={onClose}
-              style={[styles.closeButton, { backgroundColor: theme.dark ? '#1e293b' : '#f1f5f9' }]}
+              style={[styles.closeButton, { backgroundColor: theme.surfaceAlt }]}
               activeOpacity={0.7}
             >
               <Text style={[styles.closeButtonText, { color: theme.subtle }]}>✕</Text>
@@ -231,7 +231,7 @@ export const VoiceAssistantModal = React.memo(function VoiceAssistantModal({
           {hasResult ? (
             /* Result Preview Screen */
             <View style={styles.resultContainer}>
-              <View style={[styles.speechQuoteBox, { backgroundColor: theme.dark ? '#1e1b4b' : '#f5f3ff', borderColor: theme.dark ? '#4338ca' : '#ddd6fe' }]}>
+              <View style={[styles.speechQuoteBox, { backgroundColor: theme.surface, borderColor: theme.primarySoft }]}>
                 <Text style={styles.speechQuoteLabel}>🎙️ Heard:</Text>
                 <Text style={[styles.speechQuoteText, { color: theme.text }]} numberOfLines={3}>
                   "{transcribedText}"
@@ -257,7 +257,7 @@ export const VoiceAssistantModal = React.memo(function VoiceAssistantModal({
                           style={[
                             styles.entryCard,
                             {
-                              backgroundColor: theme.dark ? '#1e293b' : '#f8fafc',
+                              backgroundColor: theme.surface,
                               borderColor: theme.borderSoft || theme.border,
                             },
                           ]}
@@ -327,7 +327,7 @@ export const VoiceAssistantModal = React.memo(function VoiceAssistantModal({
                         styles.secondaryActionButton,
                         {
                           borderColor: theme.borderSoft || theme.border,
-                          backgroundColor: theme.dark ? '#1e293b' : '#ffffff',
+                          backgroundColor: theme.surface,
                         },
                       ]}
                       onPress={() => onEditInHisab(transcribedText)}
@@ -346,7 +346,7 @@ export const VoiceAssistantModal = React.memo(function VoiceAssistantModal({
                         styles.secondaryActionButton,
                         {
                           borderColor: theme.borderSoft || theme.border,
-                          backgroundColor: theme.dark ? '#1e293b' : '#ffffff',
+                          backgroundColor: theme.surface,
                         },
                       ]}
                       onPress={onResetVoice}
@@ -448,7 +448,7 @@ export const VoiceAssistantModal = React.memo(function VoiceAssistantModal({
                 style={[
                   styles.tooltipBubble,
                   {
-                    backgroundColor: theme.dark ? '#1e293b' : '#f8fafc',
+                    backgroundColor: theme.surface,
                     borderColor: theme.borderSoft || theme.border,
                   },
                 ]}
@@ -485,8 +485,8 @@ export const VoiceAssistantModal = React.memo(function VoiceAssistantModal({
                         style={[
                           styles.suggestionChip,
                           {
-                            backgroundColor: theme.dark ? '#312e81' : '#ede9fe',
-                            borderColor: theme.dark ? '#4338ca' : '#ddd6fe',
+                            backgroundColor: theme.primarySoft,
+                            borderColor: theme.primarySoft,
                           },
                         ]}
                         onPress={() => {

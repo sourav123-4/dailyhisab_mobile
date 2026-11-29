@@ -146,7 +146,7 @@ export const PlannerScreen = React.memo(function PlannerScreen({
       {/* ========================================================================= */}
       {/* 1. HERO CARD */}
       {/* ========================================================================= */}
-      <View style={[styles.heroCard, { backgroundColor: '#1e1b4b', borderColor: '#4338ca' }]}>
+      <View style={[styles.heroCard, { backgroundColor: theme.hero, borderColor: theme.heroBorder }]}>
         <View style={styles.heroTopRow}>
           <View style={[styles.heroIconBox, { backgroundColor: 'rgba(99, 102, 241, 0.3)', borderColor: '#818cf8' }]}>
             <AppIcon name="planner" size={24} color="#a5b4fc" />

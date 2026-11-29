@@ -216,7 +216,7 @@ const TransactionRowCard = React.memo(function TransactionRowCard({
               style={[
                 styles.methodPill,
                 {
-                  backgroundColor: theme.dark ? '#1e293b' : '#f1f5f9',
+                  backgroundColor: theme.surfaceAlt,
                 },
               ]}
             >
@@ -230,22 +230,22 @@ const TransactionRowCard = React.memo(function TransactionRowCard({
                 styles.datePill,
                 {
                   backgroundColor: dateInfo.isToday
-                    ? (theme.dark ? '#064e3b' : '#dcfce7')
+                    ? theme.successSoft
                     : dateInfo.isYesterday
-                    ? (theme.dark ? '#1e1b4b' : '#ede9fe')
-                    : (theme.dark ? '#1e293b' : '#f1f5f9'),
+                    ? theme.primarySoft
+                    : theme.surfaceAlt,
                   borderColor: dateInfo.isToday
-                    ? (theme.dark ? '#059669' : '#86efac')
+                    ? theme.success
                     : dateInfo.isYesterday
-                    ? (theme.dark ? '#4338ca' : '#c7d2fe')
-                    : (theme.dark ? '#334155' : '#e2e8f0'),
+                    ? theme.primarySoft
+                    : theme.border,
                 },
               ]}
             >
               <AppIcon
                 name="planner"
                 size={10}
-                color={dateInfo.isToday ? (theme.dark ? '#6ee7b7' : '#15803d') : dateInfo.isYesterday ? (theme.dark ? '#a5b4fc' : '#4338ca') : (theme.dark ? '#94a3b8' : '#64748b')}
+                color={dateInfo.isToday ? theme.success : dateInfo.isYesterday ? theme.primary : theme.muted}
               />
               <Text
                 numberOfLines={1}
@@ -253,10 +253,10 @@ const TransactionRowCard = React.memo(function TransactionRowCard({
                   styles.datePillText,
                   {
                     color: dateInfo.isToday
-                      ? (theme.dark ? '#6ee7b7' : '#15803d')
+                      ? theme.success
                       : dateInfo.isYesterday
-                      ? (theme.dark ? '#a5b4fc' : '#4338ca')
-                      : (theme.dark ? '#94a3b8' : '#64748b'),
+                      ? theme.primary
+                      : theme.muted,
                     fontWeight: dateInfo.isToday || dateInfo.isYesterday ? '800' : '600',
                   },
                 ]}
@@ -298,8 +298,8 @@ const TransactionRowCard = React.memo(function TransactionRowCard({
               style={[
                 styles.iconOnlyMicroActionBtn,
                 {
-                  backgroundColor: theme.dark ? '#1e1b4b' : '#ede9fe',
-                  borderColor: theme.dark ? '#3730a3' : '#ddd6fe',
+                  backgroundColor: theme.primarySoft,
+                  borderColor: theme.primarySoft,
                 },
               ]}
               hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
@@ -308,7 +308,7 @@ const TransactionRowCard = React.memo(function TransactionRowCard({
               <AppIcon
                 name="edit"
                 size={13}
-                color={theme.dark ? '#a5b4fc' : '#6366f1'}
+                color={theme.primary}
               />
             </TouchableOpacity>
 
@@ -317,8 +317,8 @@ const TransactionRowCard = React.memo(function TransactionRowCard({
               style={[
                 styles.iconOnlyMicroActionBtn,
                 {
-                  backgroundColor: theme.dark ? '#3b0716' : '#ffe4e6',
-                  borderColor: theme.dark ? '#881337' : '#fecdd3',
+                  backgroundColor: theme.dangerSoft,
+                  borderColor: theme.dangerSoft,
                 },
               ]}
               hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
@@ -327,7 +327,7 @@ const TransactionRowCard = React.memo(function TransactionRowCard({
               <AppIcon
                 name="trash"
                 size={13}
-                color={theme.dark ? '#fb7185' : '#e11d48'}
+                color={theme.danger}
               />
             </TouchableOpacity>
           </View>
@@ -636,15 +636,15 @@ export const HisabScreen = React.memo(function HisabScreen({
         style={[
           styles.smartEntryCard,
           {
-            backgroundColor: theme.dark ? '#0c1222' : '#f0f4ff',
-            borderColor: theme.dark ? '#1e293b' : '#dbeafe',
+            backgroundColor: theme.surface,
+            borderColor: theme.accentSoft,
           },
         ]}
       >
         <View style={styles.smartCardHeader}>
           <View style={styles.smartHeaderLeft}>
             <Text style={styles.sparkleIcon}>✨</Text>
-            <Text style={[styles.smartTitleText, { color: theme.dark ? '#a5b4fc' : '#4338ca' }]}>
+            <Text style={[styles.smartTitleText, { color: theme.primary }]}>
               AI Smart Quick Entry
             </Text>
           </View>
@@ -679,7 +679,7 @@ export const HisabScreen = React.memo(function HisabScreen({
             style={[
               styles.smartMicBtn,
               {
-                backgroundColor: isRecording ? '#ef4444' : theme.dark ? '#1e1b4b' : '#ede9fe',
+                backgroundColor: isRecording ? '#ef4444' :theme.primarySoft,
               },
             ]}
             activeOpacity={0.7}
@@ -717,8 +717,8 @@ export const HisabScreen = React.memo(function HisabScreen({
                 style={[
                   styles.smartSuggestionChip,
                   {
-                    backgroundColor: theme.dark ? '#131b2e' : '#ffffff',
-                    borderColor: theme.dark ? '#1e293b' : '#e2e8f0',
+                    backgroundColor: theme.surface,
+                    borderColor: theme.border,
                   },
                 ]}
                 activeOpacity={0.7}
@@ -762,7 +762,7 @@ export const HisabScreen = React.memo(function HisabScreen({
             styles.kpiCard,
             {
               backgroundColor: theme.surface,
-              borderColor: selectedType === 'expense' ? (theme.dark ? '#f43f5e' : '#e11d48') : (theme.borderSoft || theme.border),
+              borderColor: selectedType === 'expense' ? theme.danger : (theme.borderSoft || theme.border),
               borderWidth: selectedType === 'expense' ? 1.5 : 1,
             },
           ]}
@@ -771,8 +771,8 @@ export const HisabScreen = React.memo(function HisabScreen({
             style={[
               styles.kpiIconBox,
               {
-                backgroundColor: theme.dark ? '#3b0716' : '#fee2e2',
-                borderColor: theme.dark ? '#881337' : '#fecdd3',
+                backgroundColor: theme.dangerSoft,
+                borderColor: theme.dangerSoft,
               },
             ]}
           >
@@ -781,7 +781,7 @@ export const HisabScreen = React.memo(function HisabScreen({
           <Text style={[styles.kpiTitle, { color: theme.subtle }]} numberOfLines={1}>
             Expenses
           </Text>
-          <Text style={[styles.kpiAmountRed, { color: theme.dark ? '#fb7185' : '#e11d48' }]} numberOfLines={1}>
+          <Text style={[styles.kpiAmountRed, { color: theme.danger }]} numberOfLines={1}>
             {money(stats.monthlyExpenses, state.currency)}
           </Text>
           <Text style={[styles.kpiSubText, { color: theme.subtle }]} numberOfLines={1}>
@@ -797,7 +797,7 @@ export const HisabScreen = React.memo(function HisabScreen({
             styles.kpiCard,
             {
               backgroundColor: theme.surface,
-              borderColor: selectedType === 'income' ? (theme.dark ? '#10b981' : '#059669') : (theme.borderSoft || theme.border),
+              borderColor: selectedType === 'income' ? theme.success : (theme.borderSoft || theme.border),
               borderWidth: selectedType === 'income' ? 1.5 : 1,
             },
           ]}
@@ -806,8 +806,8 @@ export const HisabScreen = React.memo(function HisabScreen({
             style={[
               styles.kpiIconBox,
               {
-                backgroundColor: theme.dark ? '#062d1f' : '#dcfce7',
-                borderColor: theme.dark ? '#047857' : '#bbf7d0',
+                backgroundColor: theme.successSoft,
+                borderColor: theme.successSoft,
               },
             ]}
           >
@@ -816,7 +816,7 @@ export const HisabScreen = React.memo(function HisabScreen({
           <Text style={[styles.kpiTitle, { color: theme.subtle }]} numberOfLines={1}>
             Extra Income
           </Text>
-          <Text style={[styles.kpiAmountGreen, { color: theme.dark ? '#34d399' : '#10b981' }]} numberOfLines={1}>
+          <Text style={[styles.kpiAmountGreen, { color: theme.success }]} numberOfLines={1}>
             {money(stats.extraIncome, state.currency)}
           </Text>
           <Text style={[styles.kpiSubText, { color: theme.subtle }]} numberOfLines={1}>
@@ -832,7 +832,7 @@ export const HisabScreen = React.memo(function HisabScreen({
             styles.kpiCard,
             {
               backgroundColor: theme.surface,
-              borderColor: selectedType === 'emi' ? (theme.dark ? '#f59e0b' : '#d97706') : (theme.borderSoft || theme.border),
+              borderColor: selectedType === 'emi' ? theme.warning : (theme.borderSoft || theme.border),
               borderWidth: selectedType === 'emi' ? 1.5 : 1,
             },
           ]}
@@ -841,8 +841,8 @@ export const HisabScreen = React.memo(function HisabScreen({
             style={[
               styles.kpiIconBox,
               {
-                backgroundColor: theme.dark ? '#2a0c04' : '#fef3c7',
-                borderColor: theme.dark ? '#7c2d12' : '#fde68a',
+                backgroundColor: theme.warningSoft,
+                borderColor: theme.warningSoft,
               },
             ]}
           >
@@ -851,7 +851,7 @@ export const HisabScreen = React.memo(function HisabScreen({
           <Text style={[styles.kpiTitle, { color: theme.subtle }]} numberOfLines={1}>
             EMI & Loans
           </Text>
-          <Text style={[styles.kpiAmountAmber, { color: theme.dark ? '#fb923c' : '#d97706' }]} numberOfLines={1}>
+          <Text style={[styles.kpiAmountAmber, { color: theme.warning }]} numberOfLines={1}>
             {money(stats.emiLoanOutflows, state.currency)}
           </Text>
           <Text style={[styles.kpiSubText, { color: theme.subtle }]} numberOfLines={1}>
@@ -902,8 +902,8 @@ export const HisabScreen = React.memo(function HisabScreen({
             style={[
               styles.searchBarBox,
               {
-                backgroundColor: theme.dark ? '#131b2e' : '#ffffff',
-                borderColor: theme.dark ? '#1e293b' : '#e2e8f0',
+                backgroundColor: theme.surface,
+                borderColor: theme.border,
               },
             ]}
           >
@@ -937,8 +937,8 @@ export const HisabScreen = React.memo(function HisabScreen({
                     borderColor: '#4f46e5',
                   }
                 : {
-                    backgroundColor: theme.dark ? '#1e293b' : '#f1f5f9',
-                    borderColor: theme.dark ? '#334155' : '#e2e8f0',
+                    backgroundColor: theme.surfaceAlt,
+                    borderColor: theme.border,
                   },
             ]}
             activeOpacity={0.7}
@@ -971,7 +971,7 @@ export const HisabScreen = React.memo(function HisabScreen({
                     setSelectedType('all');
                     onSelectCategory?.(selectedCategory, 'all');
                   }}
-                  style={[styles.filterChipPill, { backgroundColor: theme.dark ? '#1e1b4b' : '#ede9fe' }]}
+                  style={[styles.filterChipPill, { backgroundColor: theme.primarySoft }]}
                 >
                   <Text style={[styles.filterChipPillText, { color: '#6366f1' }]}>
                     Type: {selectedType.toUpperCase()} ✕
@@ -985,7 +985,7 @@ export const HisabScreen = React.memo(function HisabScreen({
                     setSelectedCategory('all');
                     onSelectCategory?.('all');
                   }}
-                  style={[styles.filterChipPill, { backgroundColor: theme.dark ? '#0c4a6e' : '#e0f2fe' }]}
+                  style={[styles.filterChipPill, { backgroundColor: theme.accentSoft }]}
                 >
                   <Text style={[styles.filterChipPillText, { color: '#0284c7' }]}>
                     Category: {selectedCategory} ✕
@@ -996,7 +996,7 @@ export const HisabScreen = React.memo(function HisabScreen({
               {selectedPayment !== 'all' && (
                 <TouchableOpacity
                   onPress={() => setSelectedPayment('all')}
-                  style={[styles.filterChipPill, { backgroundColor: theme.dark ? '#064e3b' : '#dcfce7' }]}
+                  style={[styles.filterChipPill, { backgroundColor: theme.successSoft }]}
                 >
                   <Text style={[styles.filterChipPillText, { color: '#059669' }]}>
                     Payment: {selectedPayment} ✕
@@ -1010,7 +1010,7 @@ export const HisabScreen = React.memo(function HisabScreen({
                     setStartDate('');
                     setEndDate('');
                   }}
-                  style={[styles.filterChipPill, { backgroundColor: theme.dark ? '#312e81' : '#e0e7ff' }]}
+                  style={[styles.filterChipPill, { backgroundColor: theme.primarySoft }]}
                 >
                   <Text style={[styles.filterChipPillText, { color: '#4f46e5' }]}>
                     Date: {startDate && endDate && startDate !== endDate ? `${startDate} → ${endDate}` : startDate || endDate} ✕
@@ -1024,7 +1024,7 @@ export const HisabScreen = React.memo(function HisabScreen({
                     setMinAmount('');
                     setMaxAmount('');
                   }}
-                  style={[styles.filterChipPill, { backgroundColor: theme.dark ? '#3b0764' : '#f3e8ff' }]}
+                  style={[styles.filterChipPill, { backgroundColor: theme.primarySoft }]}
                 >
                   <Text style={[styles.filterChipPillText, { color: '#9333ea' }]}>
                     Amount: ₹{minAmount || '0'} - ₹{maxAmount || '∞'} ✕
@@ -1062,8 +1062,8 @@ export const HisabScreen = React.memo(function HisabScreen({
                 style={[
                   styles.loadMoreBtn,
                   {
-                    backgroundColor: theme.dark ? '#1e293b' : '#f1f5f9',
-                    borderColor: theme.dark ? '#334155' : '#cbd5e1',
+                    backgroundColor: theme.surfaceAlt,
+                    borderColor: theme.border,
                   },
                 ]}
                 activeOpacity={0.7}
@@ -1077,22 +1077,22 @@ export const HisabScreen = React.memo(function HisabScreen({
             {/* Clean List Ending when all records loaded */}
             {displayedTxs.length >= filteredTxs.length && filteredTxs.length > 0 ? (
               <View style={styles.listEndContainer}>
-                <View style={[styles.listEndDivider, { backgroundColor: theme.dark ? '#1e293b' : '#e2e8f0' }]} />
+                <View style={[styles.listEndDivider, { backgroundColor: theme.surfaceAlt }]} />
                 <View
                   style={[
                     styles.listEndBadge,
                     {
-                      backgroundColor: theme.dark ? '#131b2e' : '#f8fafc',
-                      borderColor: theme.dark ? '#1e293b' : '#e2e8f0',
+                      backgroundColor: theme.surface,
+                      borderColor: theme.border,
                     },
                   ]}
                 >
-                  <AppIcon name="check" size={12} color={theme.dark ? '#34d399' : '#10b981'} />
+                  <AppIcon name="check" size={12} color={theme.success} />
                   <Text style={[styles.listEndText, { color: theme.subtle }]}>
                     {filteredTxs.length === 1 ? "1 record" : `${filteredTxs.length} records`} · end of list
                   </Text>
                 </View>
-                <View style={[styles.listEndDivider, { backgroundColor: theme.dark ? '#1e293b' : '#e2e8f0' }]} />
+                <View style={[styles.listEndDivider, { backgroundColor: theme.surfaceAlt }]} />
               </View>
             ) : null}
           </>
@@ -1171,7 +1171,7 @@ export const HisabScreen = React.memo(function HisabScreen({
             {/* Header */}
             <View style={styles.filterModalHeader}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <View style={[styles.filterIconCircle, { backgroundColor: theme.dark ? '#1e1b4b' : '#ede9fe' }]}>
+                <View style={[styles.filterIconCircle, { backgroundColor: theme.primarySoft }]}>
                   <AppIcon name="filter" size={14} color="#6366f1" />
                 </View>
                 <View>
@@ -1186,7 +1186,7 @@ export const HisabScreen = React.memo(function HisabScreen({
 
               <TouchableOpacity
                 onPress={() => setFilterModalVisible(false)}
-                style={[styles.modalCloseBtn, { backgroundColor: theme.dark ? '#1e293b' : '#f1f5f9' }]}
+                style={[styles.modalCloseBtn, { backgroundColor: theme.surfaceAlt }]}
               >
                 <AppIcon name="close" size={14} color={theme.text} />
               </TouchableOpacity>
@@ -1208,8 +1208,8 @@ export const HisabScreen = React.memo(function HisabScreen({
                   style={[
                     styles.dropdownSelectBox,
                     {
-                      backgroundColor: theme.dark ? '#131b2e' : '#f8fafc',
-                      borderColor: openDropdown === 'type' ? '#6366f1' : theme.dark ? '#1e293b' : '#e2e8f0',
+                      backgroundColor: theme.surface,
+                      borderColor: openDropdown === 'type' ? '#6366f1' :theme.border,
                     },
                   ]}
                   activeOpacity={0.7}
@@ -1235,8 +1235,8 @@ export const HisabScreen = React.memo(function HisabScreen({
                     style={[
                       styles.dropdownExpandedList,
                       {
-                        backgroundColor: theme.dark ? '#0f172a' : '#ffffff',
-                        borderColor: theme.dark ? '#1e293b' : '#e2e8f0',
+                        backgroundColor: theme.surface,
+                        borderColor: theme.border,
                       },
                     ]}
                   >
@@ -1256,7 +1256,7 @@ export const HisabScreen = React.memo(function HisabScreen({
                           }}
                           style={[
                             styles.dropdownItemRow,
-                            active && { backgroundColor: theme.dark ? '#1e1b4b' : '#ede9fe' },
+                            active && { backgroundColor: theme.primarySoft },
                           ]}
                         >
                           <Text
@@ -1285,8 +1285,8 @@ export const HisabScreen = React.memo(function HisabScreen({
                   style={[
                     styles.dropdownSelectBox,
                     {
-                      backgroundColor: theme.dark ? '#131b2e' : '#f8fafc',
-                      borderColor: openDropdown === 'category' ? '#0284c7' : theme.dark ? '#1e293b' : '#e2e8f0',
+                      backgroundColor: theme.surface,
+                      borderColor: openDropdown === 'category' ? '#0284c7' :theme.border,
                     },
                   ]}
                   activeOpacity={0.7}
@@ -1306,8 +1306,8 @@ export const HisabScreen = React.memo(function HisabScreen({
                     style={[
                       styles.dropdownExpandedList,
                       {
-                        backgroundColor: theme.dark ? '#0f172a' : '#ffffff',
-                        borderColor: theme.dark ? '#1e293b' : '#e2e8f0',
+                        backgroundColor: theme.surface,
+                        borderColor: theme.border,
                       },
                     ]}
                   >
@@ -1328,7 +1328,7 @@ export const HisabScreen = React.memo(function HisabScreen({
                             }}
                             style={[
                               styles.dropdownItemRow,
-                              active && { backgroundColor: theme.dark ? '#0c4a6e' : '#e0f2fe' },
+                              active && { backgroundColor: theme.accentSoft },
                             ]}
                           >
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -1361,8 +1361,8 @@ export const HisabScreen = React.memo(function HisabScreen({
                   style={[
                     styles.dropdownSelectBox,
                     {
-                      backgroundColor: theme.dark ? '#131b2e' : '#f8fafc',
-                      borderColor: openDropdown === 'payment' ? '#059669' : theme.dark ? '#1e293b' : '#e2e8f0',
+                      backgroundColor: theme.surface,
+                      borderColor: openDropdown === 'payment' ? '#059669' :theme.border,
                     },
                   ]}
                   activeOpacity={0.7}
@@ -1382,8 +1382,8 @@ export const HisabScreen = React.memo(function HisabScreen({
                     style={[
                       styles.dropdownExpandedList,
                       {
-                        backgroundColor: theme.dark ? '#0f172a' : '#ffffff',
-                        borderColor: theme.dark ? '#1e293b' : '#e2e8f0',
+                        backgroundColor: theme.surface,
+                        borderColor: theme.border,
                       },
                     ]}
                   >
@@ -1401,7 +1401,7 @@ export const HisabScreen = React.memo(function HisabScreen({
                             }}
                             style={[
                               styles.dropdownItemRow,
-                              active && { backgroundColor: theme.dark ? '#064e3b' : '#dcfce7' },
+                              active && { backgroundColor: theme.successSoft },
                             ]}
                           >
                             <Text
@@ -1447,7 +1447,7 @@ export const HisabScreen = React.memo(function HisabScreen({
                     <View
                       style={[
                         styles.modalTextInputBox,
-                        { backgroundColor: theme.dark ? '#131b2e' : '#ffffff', borderColor: theme.dark ? '#1e293b' : '#e2e8f0' },
+                        { backgroundColor: theme.surface, borderColor: theme.border },
                       ]}
                     >
                       <TextInput
@@ -1466,7 +1466,7 @@ export const HisabScreen = React.memo(function HisabScreen({
                     <View
                       style={[
                         styles.modalTextInputBox,
-                        { backgroundColor: theme.dark ? '#131b2e' : '#ffffff', borderColor: theme.dark ? '#1e293b' : '#e2e8f0' },
+                        { backgroundColor: theme.surface, borderColor: theme.border },
                       ]}
                     >
                       <TextInput
@@ -1490,8 +1490,8 @@ export const HisabScreen = React.memo(function HisabScreen({
                 style={[
                   styles.filterResetBtn,
                   {
-                    backgroundColor: theme.dark ? '#1e293b' : '#f1f5f9',
-                    borderColor: theme.dark ? '#334155' : '#e2e8f0',
+                    backgroundColor: theme.surfaceAlt,
+                    borderColor: theme.border,
                   },
                 ]}
                 activeOpacity={0.7}
@@ -1560,7 +1560,7 @@ export const HisabScreen = React.memo(function HisabScreen({
                   cancelManualEdit();
                   setManualModalVisible(false);
                 }}
-                style={[styles.modalCloseBtn, { backgroundColor: theme.dark ? '#1e293b' : '#f1f5f9' }]}
+                style={[styles.modalCloseBtn, { backgroundColor: theme.surfaceAlt }]}
               >
                 <AppIcon name="close" size={14} color={theme.text} />
               </TouchableOpacity>
@@ -1591,8 +1591,8 @@ export const HisabScreen = React.memo(function HisabScreen({
                             ? { backgroundColor: '#f97316', borderColor: '#ea580c' }
                             : { backgroundColor: '#f43f5e', borderColor: '#e11d48' }
                           : {
-                              backgroundColor: theme.dark ? '#1e293b' : '#f1f5f9',
-                              borderColor: theme.dark ? '#334155' : '#e2e8f0',
+                              backgroundColor: theme.surfaceAlt,
+                              borderColor: theme.border,
                             },
                       ]}
                       activeOpacity={0.8}
@@ -1638,8 +1638,8 @@ export const HisabScreen = React.memo(function HisabScreen({
                     style={[
                       styles.quickAmountChip,
                       {
-                        backgroundColor: theme.dark ? '#1e1b4b' : '#eef2ff',
-                        borderColor: theme.dark ? '#3730a3' : '#c7d2fe',
+                        backgroundColor: theme.primarySoft,
+                        borderColor: theme.primarySoft,
                       },
                     ]}
                     activeOpacity={0.7}
@@ -1647,7 +1647,7 @@ export const HisabScreen = React.memo(function HisabScreen({
                     <Text
                       style={[
                         styles.quickAmountChipText,
-                        { color: theme.dark ? '#a5b4fc' : '#4f46e5' },
+                        { color: theme.primary },
                       ]}
                     >
                       +₹{amt}

@@ -337,7 +337,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
   return (
     <View style={styles.container}>
       {/* 1. PORTFOLIO WEALTH OVERVIEW HERO CARD */}
-      <View style={styles.heroCard}>
+      <View style={[styles.heroCard, { backgroundColor: theme.hero, borderColor: theme.heroBorder, shadowColor: theme.hero }]}>
         {/* Top Tag Row */}
         <View style={styles.heroTopRow}>
           <View style={styles.heroBadge}>
@@ -444,8 +444,8 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
             style={[
               styles.kpiIconBox,
               {
-                backgroundColor: theme.dark ? '#0c2233' : '#e0f2fe',
-                borderColor: theme.dark ? '#0369a1' : '#bae6fd',
+                backgroundColor: theme.accentSoft,
+                borderColor: theme.accentSoft,
               },
             ]}
           >
@@ -454,7 +454,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
           <Text style={[styles.kpiTitle, { color: theme.subtle }]} numberOfLines={1}>
             Holdings
           </Text>
-          <Text style={[styles.kpiAmountBlue, { color: theme.dark ? '#38bdf8' : '#0284c7' }]} numberOfLines={1}>
+          <Text style={[styles.kpiAmountBlue, { color: theme.accent }]} numberOfLines={1}>
             {portfolioStats.holdingsCount} Assets
           </Text>
           <Text style={[styles.kpiSubText, { color: theme.subtle }]} numberOfLines={1}>
@@ -476,8 +476,8 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
             style={[
               styles.kpiIconBox,
               {
-                backgroundColor: theme.dark ? '#1e1b4b' : '#ede9fe',
-                borderColor: theme.dark ? '#4338ca' : '#ddd6fe',
+                backgroundColor: theme.primarySoft,
+                borderColor: theme.primarySoft,
               },
             ]}
           >
@@ -486,7 +486,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
           <Text style={[styles.kpiTitle, { color: theme.subtle }]} numberOfLines={1}>
             Monthly SIP
           </Text>
-          <Text style={[styles.kpiAmountPurple, { color: theme.dark ? '#c084fc' : '#7c3aed' }]} numberOfLines={1}>
+          <Text style={[styles.kpiAmountPurple, { color: theme.primary }]} numberOfLines={1}>
             {money(portfolioStats.totalMonthlySip, state.currency)}
           </Text>
           <Text style={[styles.kpiSubText, { color: theme.subtle }]} numberOfLines={1}>
@@ -509,11 +509,9 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
               styles.kpiIconBox,
               {
                 backgroundColor: portfolioStats.isPositive
-                  ? theme.dark ? '#062d1f' : '#dcfce7'
-                  : theme.dark ? '#3b0716' : '#fee2e2',
+                  ?theme.successSoft:theme.dangerSoft,
                 borderColor: portfolioStats.isPositive
-                  ? theme.dark ? '#047857' : '#bbf7d0'
-                  : theme.dark ? '#881337' : '#fecdd3',
+                  ?theme.successSoft:theme.dangerSoft,
               },
             ]}
           >
@@ -525,7 +523,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
           <Text
             style={[
               styles.kpiAmountGreen,
-              { color: portfolioStats.isPositive ? (theme.dark ? '#4ade80' : '#16a34a') : (theme.dark ? '#fb7185' : '#e11d48') },
+              { color: portfolioStats.isPositive ? theme.success : theme.danger },
             ]}
             numberOfLines={1}
           >
@@ -744,8 +742,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                     {
                       backgroundColor: theme.surface,
                       borderColor: isCompleted
-                        ? theme.dark ? '#065f46' : '#a7f3d0'
-                        : theme.borderSoft || theme.border,
+                        ?theme.successSoft: theme.borderSoft || theme.border,
                     },
                   ]}
                 >
@@ -805,7 +802,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                       <Text
                         style={[
                           styles.assetGainText,
-                          { color: isPos ? (theme.dark ? '#4ade80' : '#16a34a') : (theme.dark ? '#fb7185' : '#e11d48') },
+                          { color: isPos ? theme.success : theme.danger },
                         ]}
                       >
                         {isPos ? '+' : ''}
@@ -832,8 +829,8 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                         style={[
                           styles.toggleStatusMiniBtn,
                           isCompleted
-                            ? { backgroundColor: theme.dark ? '#064e3b' : '#dcfce7', borderColor: '#86efac' }
-                            : { backgroundColor: theme.dark ? '#1e1b4b' : '#f5f3ff', borderColor: '#ddd6fe' },
+                            ? { backgroundColor: theme.successSoft, borderColor: '#86efac' }
+                            : { backgroundColor: theme.surface, borderColor: '#ddd6fe' },
                         ]}
                         activeOpacity={0.8}
                       >
@@ -876,8 +873,8 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                         style={[
                           styles.iconOnlyActionBtn,
                           {
-                            backgroundColor: theme.dark ? '#3b0716' : '#fff1f2',
-                            borderColor: theme.dark ? '#881337' : '#fecdd3',
+                            backgroundColor: theme.surface,
+                            borderColor: theme.dangerSoft,
                           },
                         ]}
                         activeOpacity={0.7}
@@ -901,15 +898,15 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
             style={[
               styles.sipBannerCard,
               {
-                backgroundColor: theme.dark ? '#1e1b4b' : '#f5f3ff',
-                borderColor: theme.dark ? '#4338ca' : '#ddd6fe',
+                backgroundColor: theme.surface,
+                borderColor: theme.primarySoft,
               },
             ]}
           >
             <View style={styles.sipBannerLeft}>
               <Text style={{ fontSize: 24 }}>🔄</Text>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.sipBannerTitle, { color: theme.dark ? '#e0e7ff' : '#4338ca' }]}>
+                <Text style={[styles.sipBannerTitle, { color: theme.primary }]}>
                   Monthly SIP Tracker
                 </Text>
                 <Text style={[styles.sipBannerSub, { color: theme.subtle }]}>
@@ -958,8 +955,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                     {
                       backgroundColor: theme.surface,
                       borderColor: isPaidThisMonth
-                        ? theme.dark ? '#065f46' : '#a7f3d0'
-                        : theme.borderSoft || theme.border,
+                        ?theme.successSoft: theme.borderSoft || theme.border,
                     },
                   ]}
                 >
@@ -977,7 +973,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                         styles.sipActiveStatusPill,
                         isPaidThisMonth
                           ? { backgroundColor: '#dcfce7', borderColor: '#86efac', borderWidth: 1 }
-                          : { backgroundColor: theme.dark ? '#312e81' : '#ede9fe' },
+                          : { backgroundColor: theme.primarySoft },
                       ]}
                     >
                       <Text
@@ -999,7 +995,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                   >
                     <View>
                       <Text style={[styles.sipAmountLabel, { color: theme.subtle }]}>Monthly Installment</Text>
-                      <Text style={[styles.sipAmountVal, { color: theme.dark ? '#a5b4fc' : '#6d28d9' }]}>
+                      <Text style={[styles.sipAmountVal, { color: theme.primary }]}>
                         {money(sipInv.monthlySip, state.currency)} / mo
                       </Text>
                     </View>
@@ -1161,10 +1157,10 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
               <View
                 style={[
                   styles.projectionBox,
-                  { backgroundColor: theme.dark ? '#0c1222' : '#f0f9ff' },
+                  { backgroundColor: theme.surface },
                 ]}
               >
-                <Text style={[styles.projectionYear, { color: theme.dark ? '#38bdf8' : '#0284c7' }]}>
+                <Text style={[styles.projectionYear, { color: theme.accent }]}>
                   1 Year
                 </Text>
                 <Text style={[styles.projectionAmount, { color: theme.text }]}>
@@ -1176,10 +1172,10 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
               <View
                 style={[
                   styles.projectionBox,
-                  { backgroundColor: theme.dark ? '#1e1b4b' : '#f5f3ff' },
+                  { backgroundColor: theme.surface },
                 ]}
               >
-                <Text style={[styles.projectionYear, { color: theme.dark ? '#c084fc' : '#7c3aed' }]}>
+                <Text style={[styles.projectionYear, { color: theme.primary }]}>
                   3 Years
                 </Text>
                 <Text style={[styles.projectionAmount, { color: theme.text }]}>
@@ -1191,10 +1187,10 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
               <View
                 style={[
                   styles.projectionBox,
-                  { backgroundColor: theme.dark ? '#062d1f' : '#ecfdf5' },
+                  { backgroundColor: theme.successSoft },
                 ]}
               >
-                <Text style={[styles.projectionYear, { color: theme.dark ? '#4ade80' : '#059669' }]}>
+                <Text style={[styles.projectionYear, { color: theme.success }]}>
                   5 Years
                 </Text>
                 <Text style={[styles.projectionAmount, { color: theme.text }]}>

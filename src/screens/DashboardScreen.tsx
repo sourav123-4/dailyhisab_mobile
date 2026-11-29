@@ -463,8 +463,8 @@ export const DashboardScreen = React.memo(function DashboardScreen({
         style={[
           styles.aiCardContainer,
           {
-            backgroundColor: theme.dark ? '#161233' : '#f8f5ff',
-            borderColor: theme.dark ? '#312563' : '#e0d7fe',
+            backgroundColor: theme.surface,
+            borderColor: theme.primarySoft,
           },
         ]}
       >
@@ -474,18 +474,18 @@ export const DashboardScreen = React.memo(function DashboardScreen({
               style={[
                 styles.aiSparkleBadge,
                 {
-                  backgroundColor: theme.dark ? '#2e1065' : '#ede9fe',
-                  borderColor: theme.dark ? '#581c87' : '#ddd6fe',
+                  backgroundColor: theme.primarySoft,
+                  borderColor: theme.primarySoft,
                 },
               ]}
             >
-              <AppIcon name="spark" size={16} color={theme.dark ? '#c4b5fd' : '#6d28d9'} />
+              <AppIcon name="spark" size={16} color={theme.primary} />
             </View>
             <View style={{ flex: 1 }}>
               <Text
                 style={[
                   styles.aiHeaderTitle,
-                  { color: theme.dark ? '#e0e7ff' : '#4338ca' },
+                  { color: theme.primary },
                 ]}
               >
                 Quick add
@@ -562,8 +562,8 @@ export const DashboardScreen = React.memo(function DashboardScreen({
               style={[
                 styles.aiSuggestionChip,
                 {
-                  backgroundColor: theme.dark ? '#251b4e' : '#f3efff',
-                  borderColor: theme.dark ? '#43328b' : '#ddd6fe',
+                  backgroundColor: theme.primarySoft,
+                  borderColor: theme.primarySoft,
                 },
               ]}
               activeOpacity={0.7}
@@ -571,7 +571,7 @@ export const DashboardScreen = React.memo(function DashboardScreen({
               <Text
                 style={[
                   styles.aiSuggestionText,
-                  { color: theme.dark ? '#c4b5fd' : '#6d28d9' },
+                  { color: theme.primary },
                 ]}
               >
                 {suggestion}
@@ -693,25 +693,25 @@ export const DashboardScreen = React.memo(function DashboardScreen({
               <View
                 style={[
                   styles.gridLine,
-                  { borderColor: theme.dark ? 'rgba(255, 255, 255, 0.08)' : '#f1f5f9' },
+                  { borderColor: theme.borderSoft },
                 ]}
               />
               <View
                 style={[
                   styles.gridLine,
-                  { borderColor: theme.dark ? 'rgba(255, 255, 255, 0.08)' : '#f1f5f9' },
+                  { borderColor: theme.borderSoft },
                 ]}
               />
               <View
                 style={[
                   styles.gridLine,
-                  { borderColor: theme.dark ? 'rgba(255, 255, 255, 0.08)' : '#f1f5f9' },
+                  { borderColor: theme.borderSoft },
                 ]}
               />
               <View
                 style={[
                   styles.gridLine,
-                  { borderColor: theme.dark ? 'rgba(255, 255, 255, 0.08)' : '#f1f5f9' },
+                  { borderColor: theme.borderSoft },
                 ]}
               />
             </View>
@@ -728,15 +728,15 @@ export const DashboardScreen = React.memo(function DashboardScreen({
                   style={[
                     styles.floatingBarBadge,
                     {
-                      backgroundColor: theme.dark ? '#062d1f' : '#ecfdf5',
-                      borderColor: theme.dark ? '#047857' : '#a7f3d0',
+                      backgroundColor: theme.successSoft,
+                      borderColor: theme.successSoft,
                     },
                   ]}
                 >
                   <Text
                     style={[
                       styles.floatingBarAmount,
-                      { color: theme.dark ? '#34d399' : '#059669' },
+                      { color: theme.success },
                     ]}
                     numberOfLines={1}
                   >
@@ -747,9 +747,7 @@ export const DashboardScreen = React.memo(function DashboardScreen({
                   style={[
                     styles.barTube,
                     {
-                      backgroundColor: theme.dark
-                        ? 'rgba(255, 255, 255, 0.05)'
-                        : '#f1f5f9',
+                      backgroundColor: theme.surfaceAlt,
                     },
                   ]}
                 >
@@ -790,15 +788,15 @@ export const DashboardScreen = React.memo(function DashboardScreen({
                   style={[
                     styles.floatingBarBadge,
                     {
-                      backgroundColor: theme.dark ? '#311019' : '#fff1f2',
-                      borderColor: theme.dark ? '#9f1239' : '#fecdd3',
+                      backgroundColor: theme.surface,
+                      borderColor: theme.dangerSoft,
                     },
                   ]}
                 >
                   <Text
                     style={[
                       styles.floatingBarAmount,
-                      { color: theme.dark ? '#fb7185' : '#e11d48' },
+                      { color: theme.danger },
                     ]}
                     numberOfLines={1}
                   >
@@ -809,9 +807,7 @@ export const DashboardScreen = React.memo(function DashboardScreen({
                   style={[
                     styles.barTube,
                     {
-                      backgroundColor: theme.dark
-                        ? 'rgba(255, 255, 255, 0.05)'
-                        : '#f1f5f9',
+                      backgroundColor: theme.surfaceAlt,
                     },
                   ]}
                 >
@@ -852,15 +848,15 @@ export const DashboardScreen = React.memo(function DashboardScreen({
                   style={[
                     styles.floatingBarBadge,
                     {
-                      backgroundColor: theme.dark ? '#1e1b4b' : '#eef2ff',
-                      borderColor: theme.dark ? '#4338ca' : '#c7d2fe',
+                      backgroundColor: theme.primarySoft,
+                      borderColor: theme.primarySoft,
                     },
                   ]}
                 >
                   <Text
                     style={[
                       styles.floatingBarAmount,
-                      { color: theme.dark ? '#818cf8' : '#6366f1' },
+                      { color: theme.primary },
                     ]}
                     numberOfLines={1}
                   >
@@ -871,9 +867,7 @@ export const DashboardScreen = React.memo(function DashboardScreen({
                   style={[
                     styles.barTube,
                     {
-                      backgroundColor: theme.dark
-                        ? 'rgba(255, 255, 255, 0.05)'
-                        : '#f1f5f9',
+                      backgroundColor: theme.surfaceAlt,
                     },
                   ]}
                 >
@@ -914,15 +908,15 @@ export const DashboardScreen = React.memo(function DashboardScreen({
                   style={[
                     styles.floatingBarBadge,
                     {
-                      backgroundColor: theme.dark ? '#2d1808' : '#fff7ed',
-                      borderColor: theme.dark ? '#9a3412' : '#fed7aa',
+                      backgroundColor: theme.warningSoft,
+                      borderColor: theme.warningSoft,
                     },
                   ]}
                 >
                   <Text
                     style={[
                       styles.floatingBarAmount,
-                      { color: theme.dark ? '#fb923c' : '#ea580c' },
+                      { color: theme.warning },
                     ]}
                     numberOfLines={1}
                   >
@@ -933,9 +927,7 @@ export const DashboardScreen = React.memo(function DashboardScreen({
                   style={[
                     styles.barTube,
                     {
-                      backgroundColor: theme.dark
-                        ? 'rgba(255, 255, 255, 0.05)'
-                        : '#f1f5f9',
+                      backgroundColor: theme.surfaceAlt,
                     },
                   ]}
                 >
@@ -1004,7 +996,7 @@ export const DashboardScreen = React.memo(function DashboardScreen({
               value: item.amount,
               color: getCategoryVisual(item.category, 'expense', !!theme.dark).color,
             }))}
-            trackColor={theme.dark ? 'rgba(255,255,255,0.08)' : '#EEF2F7'}
+            trackColor={theme.borderSoft}
             centerTop={money(monthDailyExpenses, state.currency)}
             centerBottom="Total spent"
             textColor={theme.text}
@@ -1031,8 +1023,8 @@ export const DashboardScreen = React.memo(function DashboardScreen({
                   style={[
                     styles.categoryLegendRow,
                     {
-                      backgroundColor: theme.dark ? '#0f172a' : '#ffffff',
-                      borderColor: theme.dark ? '#1e293b' : '#f1f5f9',
+                      backgroundColor: theme.surface,
+                      borderColor: theme.borderSoft,
                     },
                   ]}
                 >
@@ -1081,9 +1073,7 @@ export const DashboardScreen = React.memo(function DashboardScreen({
                         style={[
                           styles.miniCategoryTrack,
                           {
-                            backgroundColor: theme.dark
-                              ? 'rgba(255, 255, 255, 0.06)'
-                              : '#f1f5f9',
+                            backgroundColor: theme.surfaceAlt,
                           },
                         ]}
                       >
@@ -1137,12 +1127,8 @@ export const DashboardScreen = React.memo(function DashboardScreen({
             style={[
               styles.viewAllPillBtn,
               {
-                backgroundColor: theme.dark
-                  ? 'rgba(99, 102, 241, 0.18)'
-                  : '#eef2ff',
-                borderColor: theme.dark
-                  ? 'rgba(129, 140, 248, 0.35)'
-                  : '#c7d2fe',
+                backgroundColor: theme.primarySoft,
+                borderColor: theme.primarySoft,
               },
             ]}
             activeOpacity={0.7}
@@ -1150,7 +1136,7 @@ export const DashboardScreen = React.memo(function DashboardScreen({
             <Text
               style={[
                 styles.viewAllPillText,
-                { color: theme.dark ? '#a5b4fc' : '#4f46e5' },
+                { color: theme.primary },
               ]}
             >
               View All
@@ -1158,7 +1144,7 @@ export const DashboardScreen = React.memo(function DashboardScreen({
             <AppIcon
               name="arrow-right"
               size={11}
-              color={theme.dark ? '#a5b4fc' : '#4f46e5'}
+              color={theme.primary}
             />
           </TouchableOpacity>
         </View>
@@ -1238,7 +1224,7 @@ export const DashboardScreen = React.memo(function DashboardScreen({
                           style={[
                             styles.methodPill,
                             {
-                              backgroundColor: theme.dark ? '#1e293b' : '#f1f5f9',
+                              backgroundColor: theme.surfaceAlt,
                             },
                           ]}
                         >
@@ -1253,8 +1239,8 @@ export const DashboardScreen = React.memo(function DashboardScreen({
                           style={[
                             styles.datePill,
                             {
-                              backgroundColor: theme.dark ? '#1e293b' : '#f1f5f9',
-                              borderColor: theme.dark ? '#334155' : '#e2e8f0',
+                              backgroundColor: theme.surfaceAlt,
+                              borderColor: theme.border,
                             },
                           ]}
                         >
@@ -1306,8 +1292,8 @@ export const DashboardScreen = React.memo(function DashboardScreen({
                           style={[
                             styles.ledgerMicroActionBtn,
                             {
-                              backgroundColor: theme.dark ? '#1e1b4b' : '#ede9fe',
-                              borderColor: theme.dark ? '#3730a3' : '#ddd6fe',
+                              backgroundColor: theme.primarySoft,
+                              borderColor: theme.primarySoft,
                             },
                           ]}
                           activeOpacity={0.6}
@@ -1315,12 +1301,12 @@ export const DashboardScreen = React.memo(function DashboardScreen({
                           <AppIcon
                             name="edit"
                             size={11}
-                            color={theme.dark ? '#a5b4fc' : '#6366f1'}
+                            color={theme.primary}
                           />
                           <Text
                             style={[
                               styles.ledgerMicroActionText,
-                              { color: theme.dark ? '#a5b4fc' : '#6366f1' },
+                              { color: theme.primary },
                             ]}
                           >
                             Edit
@@ -1346,8 +1332,8 @@ export const DashboardScreen = React.memo(function DashboardScreen({
                           style={[
                             styles.ledgerMicroActionBtn,
                             {
-                              backgroundColor: theme.dark ? '#450a0a' : '#fee2e2',
-                              borderColor: theme.dark ? '#7f1d1d' : '#fecaca',
+                              backgroundColor: theme.dangerSoft,
+                              borderColor: theme.dangerSoft,
                             },
                           ]}
                           activeOpacity={0.6}
@@ -1563,14 +1549,14 @@ export const DashboardScreen = React.memo(function DashboardScreen({
               style={[
                 styles.csvGuideBox,
                 {
-                  backgroundColor: theme.dark ? '#1e1b4b' : '#ede9fe',
+                  backgroundColor: theme.primarySoft,
                 },
               ]}
             >
               <Text
                 style={[
                   styles.csvGuideTitle,
-                  { color: theme.dark ? '#c4b5fd' : '#6d28d9' },
+                  { color: theme.primary },
                 ]}
               >
                 Expected Columns:
@@ -1578,7 +1564,7 @@ export const DashboardScreen = React.memo(function DashboardScreen({
               <Text
                 style={[
                   styles.csvGuideCode,
-                  { color: theme.dark ? '#e2e8f0' : '#4b5563' },
+                  { color: theme.muted },
                 ]}
               >
                 Date, Description, Amount, Type (CR/DR)

@@ -234,7 +234,7 @@ export const LoansScreen = React.memo(function LoansScreen({
   return (
     <View style={styles.container}>
       {/* 1. TOTAL DEBT & EMI HERO CARD */}
-      <View style={styles.heroCard}>
+      <View style={[styles.heroCard, { backgroundColor: theme.hero, borderColor: theme.heroBorder, shadowColor: theme.hero }]}>
         {/* Top Label & Eye Toggle */}
         <View style={styles.heroTopRow}>
           <View style={styles.heroBadge}>
@@ -295,8 +295,8 @@ export const LoansScreen = React.memo(function LoansScreen({
             style={[
               styles.kpiIconBox,
               {
-                backgroundColor: theme.dark ? '#1e1b4b' : '#ede9fe',
-                borderColor: theme.dark ? '#4338ca' : '#ddd6fe',
+                backgroundColor: theme.primarySoft,
+                borderColor: theme.primarySoft,
               },
             ]}
           >
@@ -305,7 +305,7 @@ export const LoansScreen = React.memo(function LoansScreen({
           <Text style={[styles.kpiTitle, { color: theme.subtle }]} numberOfLines={1}>
             Accounts
           </Text>
-          <Text style={[styles.kpiAmountPurple, { color: theme.dark ? '#c084fc' : '#7c3aed' }]} numberOfLines={1}>
+          <Text style={[styles.kpiAmountPurple, { color: theme.primary }]} numberOfLines={1}>
             {loanStats.activeLoanCount} Loans
           </Text>
           <Text style={[styles.kpiSubText, { color: theme.subtle }]} numberOfLines={1}>
@@ -327,8 +327,8 @@ export const LoansScreen = React.memo(function LoansScreen({
             style={[
               styles.kpiIconBox,
               {
-                backgroundColor: theme.dark ? '#3b0716' : '#fee2e2',
-                borderColor: theme.dark ? '#881337' : '#fecdd3',
+                backgroundColor: theme.dangerSoft,
+                borderColor: theme.dangerSoft,
               },
             ]}
           >
@@ -337,7 +337,7 @@ export const LoansScreen = React.memo(function LoansScreen({
           <Text style={[styles.kpiTitle, { color: theme.subtle }]} numberOfLines={1}>
             Monthly EMI
           </Text>
-          <Text style={[styles.kpiAmountRed, { color: theme.dark ? '#fb7185' : '#e11d48' }]} numberOfLines={1}>
+          <Text style={[styles.kpiAmountRed, { color: theme.danger }]} numberOfLines={1}>
             {money(loanStats.totalMonthlyEmi, state.currency)}
           </Text>
           <Text style={[styles.kpiSubText, { color: theme.subtle }]} numberOfLines={1}>
@@ -359,8 +359,8 @@ export const LoansScreen = React.memo(function LoansScreen({
             style={[
               styles.kpiIconBox,
               {
-                backgroundColor: theme.dark ? '#062d1f' : '#dcfce7',
-                borderColor: theme.dark ? '#047857' : '#bbf7d0',
+                backgroundColor: theme.successSoft,
+                borderColor: theme.successSoft,
               },
             ]}
           >
@@ -369,7 +369,7 @@ export const LoansScreen = React.memo(function LoansScreen({
           <Text style={[styles.kpiTitle, { color: theme.subtle }]} numberOfLines={1}>
             Repaid
           </Text>
-          <Text style={[styles.kpiAmountGreen, { color: theme.dark ? '#4ade80' : '#16a34a' }]} numberOfLines={1}>
+          <Text style={[styles.kpiAmountGreen, { color: theme.success }]} numberOfLines={1}>
             {loanStats.paidPercent}%
           </Text>
           <Text style={[styles.kpiSubText, { color: theme.subtle }]} numberOfLines={1}>
@@ -593,13 +593,13 @@ export const LoansScreen = React.memo(function LoansScreen({
                   <View style={styles.loanAmountsGrid}>
                     <View style={styles.loanAmountCol}>
                       <Text style={[styles.loanAmountLabel, { color: theme.subtle }]}>Remaining Balance</Text>
-                      <Text style={[styles.loanAmountValRed, { color: theme.dark ? '#fb7185' : '#e11d48' }]}>
+                      <Text style={[styles.loanAmountValRed, { color: theme.danger }]}>
                         {hideRemaining ? '••••••' : money(rem, state.currency)}
                       </Text>
                     </View>
                     <View style={styles.loanAmountCol}>
                       <Text style={[styles.loanAmountLabel, { color: theme.subtle }]}>Monthly EMI</Text>
-                      <Text style={[styles.loanAmountValPurple, { color: theme.dark ? '#c084fc' : '#7c3aed' }]}>
+                      <Text style={[styles.loanAmountValPurple, { color: theme.primary }]}>
                         {money(loan.monthlyEmi, state.currency)}
                       </Text>
                     </View>
@@ -653,8 +653,8 @@ export const LoansScreen = React.memo(function LoansScreen({
                         style={[
                           styles.iconOnlyActionBtn,
                           {
-                            backgroundColor: theme.dark ? '#3b0716' : '#fff1f2',
-                            borderColor: theme.dark ? '#881337' : '#fecdd3',
+                            backgroundColor: theme.surface,
+                            borderColor: theme.dangerSoft,
                           },
                         ]}
                         activeOpacity={0.7}
@@ -677,14 +677,14 @@ export const LoansScreen = React.memo(function LoansScreen({
             style={[
               styles.scheduleBannerCard,
               {
-                backgroundColor: theme.dark ? '#1e1b4b' : '#f5f3ff',
-                borderColor: theme.dark ? '#4338ca' : '#ddd6fe',
+                backgroundColor: theme.surface,
+                borderColor: theme.primarySoft,
               },
             ]}
           >
             <Text style={{ fontSize: 24 }}>📅</Text>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.scheduleBannerTitle, { color: theme.dark ? '#e0e7ff' : '#4338ca' }]}>
+              <Text style={[styles.scheduleBannerTitle, { color: theme.primary }]}>
                 Upcoming EMI Outflows
               </Text>
               <Text style={[styles.scheduleBannerSub, { color: theme.subtle }]}>
@@ -715,7 +715,7 @@ export const LoansScreen = React.memo(function LoansScreen({
                 </View>
               </View>
               <View style={styles.scheduleItemRight}>
-                <Text style={[styles.scheduleAmount, { color: theme.dark ? '#fb7185' : '#e11d48' }]}>
+                <Text style={[styles.scheduleAmount, { color: theme.danger }]}>
                   {money(loan.monthlyEmi, state.currency)}
                 </Text>
                 <TouchableOpacity
