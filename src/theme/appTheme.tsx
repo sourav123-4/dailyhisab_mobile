@@ -179,33 +179,11 @@ export function getAppTheme(themeName: AppThemeName = 'cyber') {
   return themes[themeName] || themes.cyber;
 }
 
-// TitanFit shares the neutrals and uses teal as its brand colour (health, energy), following the
+// TitanFit uses the same Wellth purple as Daily Hisab (one brand across both apps), following the
 // chosen theme's light/dark mode.
 const fitnessThemes: Record<'dark' | 'light', AppTheme> = {
-  dark: {
-    ...DARK_NEUTRALS,
-    name: 'midnight',
-    primary: '#2DD4BF',
-    hero: '#0B3A36',
-    heroBorder: '#14706A',
-    primarySoft: 'rgba(45, 212, 191, 0.15)',
-    primaryText: '#04201C',
-    accent: '#8B80FF',
-    accentSoft: 'rgba(139, 128, 255, 0.15)',
-    highlightMuscle: '#FF6B70',
-  },
-  light: {
-    ...LIGHT_NEUTRALS,
-    name: 'light',
-    primary: '#0D9488',
-    hero: '#0B4A45',
-    heroBorder: '#138078',
-    primarySoft: '#E0F5F2',
-    primaryText: '#FFFFFF',
-    accent: '#5B4FE9',
-    accentSoft: '#EEECFD',
-    highlightMuscle: '#E5484D',
-  },
+  dark: { ...themes.midnight },
+  light: { ...themes.light },
 };
 
 /** Wraps TitanFit screens in the fitness palette, matching the current theme's light/dark mode. */

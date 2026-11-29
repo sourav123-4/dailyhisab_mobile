@@ -115,9 +115,9 @@ export const TodayWorkoutScreen = ({ navigation }: any) => {
 
   const quickActions: { label: string; icon: IconName; tint: string; onPress: () => void }[] = [
     { label: 'Scan food', icon: 'scan', tint: theme.primary, onPress: () => setFoodScannerVisible(true) },
-    { label: 'Log weight', icon: 'scale', tint: theme.accent, onPress: () => navigation.navigate('Weight') },
-    { label: 'Ask coach', icon: 'spark', tint: '#9C8CE0', onPress: () => navigation.navigate('AICoach') },
-    { label: 'Voice log', icon: 'voice', tint: '#5AA9D6', onPress: () => setVoiceModalVisible(true) },
+    { label: 'Log weight', icon: 'scale', tint: theme.primary, onPress: () => navigation.navigate('Weight') },
+    { label: 'Ask coach', icon: 'spark', tint: theme.primary, onPress: () => navigation.navigate('AICoach') },
+    { label: 'Voice log', icon: 'voice', tint: theme.primary, onPress: () => setVoiceModalVisible(true) },
   ];
 
   const card = [styles.card, { backgroundColor: theme.surface, borderColor: theme.borderSoft }];

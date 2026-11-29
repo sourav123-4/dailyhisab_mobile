@@ -3,8 +3,9 @@ import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import { AppMode } from '../navigation/AppModeContext';
 
 const BRAND: Record<AppMode, { name: string; tagline: string; emoji: string; colors: [string, string] }> = {
-  hisab: { name: 'Daily Hisab', tagline: 'Your money', emoji: '💰', colors: ['#6D5BD0', '#8B7CF6'] },
-  fitness: { name: 'TitanFit', tagline: 'Your fitness', emoji: '💪', colors: ['#1D4ED8', '#3B82F6'] },
+  // Both apps share the Wellth purple.
+  hisab: { name: 'Daily Hisab', tagline: 'Your money', emoji: '💰', colors: ['#2A2480', '#5B4FE9'] },
+  fitness: { name: 'TitanFit', tagline: 'Your fitness', emoji: '💪', colors: ['#2A2480', '#5B4FE9'] },
 };
 
 /**
