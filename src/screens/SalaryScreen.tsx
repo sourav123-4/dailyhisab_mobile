@@ -106,7 +106,7 @@ export const SalaryScreen = React.memo(function SalaryScreen({
       {/* ========================================================================= */}
       {/* 1. HERO CARD */}
       {/* ========================================================================= */}
-      <View style={[styles.heroCard, { backgroundColor: '#064e3b', borderColor: '#059669' }]}>
+      <View style={[styles.heroCard, { backgroundColor: '#064e3b', borderColor: theme.success }]}>
         <View style={styles.heroTopRow}>
           <View style={[styles.heroIconBox, { backgroundColor: 'rgba(5, 150, 105, 0.35)', borderColor: '#34d399' }]}>
             <AppIcon name="salary" size={24} color="#6ee7b7" />

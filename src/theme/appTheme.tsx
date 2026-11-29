@@ -148,9 +148,10 @@ const themes: Record<AppThemeName, AppTheme> = {
     surfaceAlt: '#16241F',
     card: '#121E1B',
     input: '#0B1513',
-    primary: '#34D399',
+    // deep enough for the white text Hisab draws on its buttons
+    primary: '#14A874',
     primarySoft: 'rgba(52, 211, 153, 0.16)',
-    primaryText: '#04130D',
+    primaryText: '#FFFFFF',
     accent: '#38BDF8',
     accentSoft: 'rgba(56, 189, 248, 0.14)',
     highlightMuscle: '#FF6B70',

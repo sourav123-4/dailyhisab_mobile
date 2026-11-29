@@ -397,7 +397,7 @@ export const LoansScreen = React.memo(function LoansScreen({
           </View>
           <TouchableOpacity
             onPress={openAddModal}
-            style={styles.addNewLoanBtn}
+            style={[styles.addNewLoanBtn, { backgroundColor: theme.primary }]}
             activeOpacity={0.85}
           >
             <AppIcon name="plus" size={13} color="#ffffff" />
@@ -425,7 +425,7 @@ export const LoansScreen = React.memo(function LoansScreen({
                 style={[
                   styles.subTabPill,
                   active
-                    ? { backgroundColor: '#7c3aed' }
+                    ? { backgroundColor: theme.primary }
                     : { backgroundColor: theme.surfaceAlt || 'rgba(148, 163, 184, 0.1)', borderColor: theme.borderSoft || theme.border, borderWidth: 1 },
                 ]}
                 activeOpacity={0.75}
@@ -487,7 +487,7 @@ export const LoansScreen = React.memo(function LoansScreen({
                     style={[
                       styles.lenderChip,
                       isSelected
-                        ? { backgroundColor: '#6366f1' }
+                        ? { backgroundColor: theme.primary }
                         : { backgroundColor: theme.surfaceAlt || 'rgba(148, 163, 184, 0.08)', borderColor: theme.borderSoft || theme.border, borderWidth: 1 },
                     ]}
                     activeOpacity={0.7}
@@ -526,7 +526,7 @@ export const LoansScreen = React.memo(function LoansScreen({
               <Text style={[styles.emptySub, { color: theme.subtle }]}>
                 {searchQuery ? 'Try adjusting your search query' : 'Tap "Add Loan" to track your first EMI.'}
               </Text>
-              <TouchableOpacity onPress={openAddModal} style={styles.addNewLoanBtn}>
+              <TouchableOpacity onPress={openAddModal} style={[styles.addNewLoanBtn, { backgroundColor: theme.primary }]}>
                 <Text style={styles.addNewLoanBtnText}>Add First Loan</Text>
               </TouchableOpacity>
             </View>
@@ -575,7 +575,7 @@ export const LoansScreen = React.memo(function LoansScreen({
                           </Text>
                         </View>
                         <View style={styles.emiDayBadgePill}>
-                          <Text style={styles.emiDayBadgeText}>
+                          <Text style={[styles.emiDayBadgeText, { color: theme.danger }]}>
                             Due Day {loan.emiDay || '5'}
                           </Text>
                         </View>
@@ -583,7 +583,7 @@ export const LoansScreen = React.memo(function LoansScreen({
                     </View>
 
                     <View style={[styles.activeStatusPill, !active && styles.paidOffStatusPill]}>
-                      <Text style={[styles.activeStatusText, !active && styles.paidOffStatusText]}>
+                      <Text style={[styles.activeStatusText, { color: theme.success }, !active && styles.paidOffStatusText]}>
                         {active ? 'ACTIVE' : 'PAID OFF'}
                       </Text>
                     </View>
@@ -613,7 +613,7 @@ export const LoansScreen = React.memo(function LoansScreen({
                           styles.repaymentProgressBar,
                           {
                             width: `${Math.min(100, Math.max(5, pct))}%`,
-                            backgroundColor: pct >= 80 ? '#10b981' : '#6366f1',
+                            backgroundColor: pct >= 80 ? theme.success : theme.primary,
                           },
                         ]}
                       />
@@ -638,7 +638,7 @@ export const LoansScreen = React.memo(function LoansScreen({
                     {active ? (
                       <TouchableOpacity
                         onPress={() => handlePayEmiAction(loan)}
-                        style={styles.payEmiActionBtn}
+                        style={[styles.payEmiActionBtn, { backgroundColor: theme.primary }]}
                         activeOpacity={0.85}
                       >
                         <Text style={styles.payEmiActionBtnText}>⚡ Pay Monthly EMI</Text>
@@ -659,7 +659,7 @@ export const LoansScreen = React.memo(function LoansScreen({
                         ]}
                         activeOpacity={0.7}
                       >
-                        <AppIcon name="trash" size={11} color="#ef4444" />
+                        <AppIcon name="trash" size={11} color={theme.danger} />
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -706,8 +706,8 @@ export const LoansScreen = React.memo(function LoansScreen({
             >
               <View style={styles.scheduleItemLeft}>
                 <View style={styles.scheduleDateBadge}>
-                  <Text style={styles.scheduleDateDay}>{loan.emiDay || '5'}</Text>
-                  <Text style={styles.scheduleDateMonth}>SEP</Text>
+                  <Text style={[styles.scheduleDateDay, { color: theme.danger }]}>{loan.emiDay || '5'}</Text>
+                  <Text style={[styles.scheduleDateMonth, { color: theme.danger }]}>SEP</Text>
                 </View>
                 <View>
                   <Text style={[styles.scheduleLoanName, { color: theme.text }]}>{loan.name}</Text>
@@ -720,7 +720,7 @@ export const LoansScreen = React.memo(function LoansScreen({
                 </Text>
                 <TouchableOpacity
                   onPress={() => handlePayEmiAction(loan)}
-                  style={styles.payEmiMiniBtn}
+                  style={[styles.payEmiMiniBtn, { backgroundColor: theme.primary }]}
                 >
                   <Text style={styles.payEmiMiniBtnText}>Pay</Text>
                 </TouchableOpacity>
@@ -758,7 +758,7 @@ export const LoansScreen = React.memo(function LoansScreen({
                 .map((loan, idx) => (
                   <View key={loan.id} style={styles.strategyRow}>
                     <View style={styles.strategyRankCircle}>
-                      <Text style={styles.strategyRankText}>#{idx + 1}</Text>
+                      <Text style={[styles.strategyRankText, { color: theme.primary }]}>#{idx + 1}</Text>
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.strategyLoanName, { color: theme.text }]}>{loan.name}</Text>
@@ -838,7 +838,7 @@ export const LoansScreen = React.memo(function LoansScreen({
                           style={[
                             styles.lenderSelectChip,
                             sel
-                              ? { backgroundColor: '#7c3aed', borderColor: '#7c3aed' }
+                              ? { backgroundColor: theme.primary, borderColor: theme.primary }
                               : { backgroundColor: theme.surfaceAlt || 'rgba(148, 163, 184, 0.08)', borderColor: theme.borderSoft || theme.border },
                           ]}
                           activeOpacity={0.7}

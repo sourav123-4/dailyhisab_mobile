@@ -659,7 +659,7 @@ export const HisabScreen = React.memo(function HisabScreen({
             styles.smartInputWrapper,
             {
               backgroundColor: theme.surface,
-              borderColor: isRecording ? '#ef4444' : theme.borderSoft || theme.border,
+              borderColor: isRecording ? theme.danger : theme.borderSoft || theme.border,
             },
           ]}
         >
@@ -679,18 +679,18 @@ export const HisabScreen = React.memo(function HisabScreen({
             style={[
               styles.smartMicBtn,
               {
-                backgroundColor: isRecording ? '#ef4444' :theme.primarySoft,
+                backgroundColor: isRecording ? theme.danger :theme.primarySoft,
               },
             ]}
             activeOpacity={0.7}
           >
             {isTranscribing ? (
-              <ActivityIndicator size="small" color="#6366f1" />
+              <ActivityIndicator size="small" color={theme.primary} />
             ) : (
               <AppIcon
                 name="voice"
                 size={15}
-                color={isRecording ? '#ffffff' : '#6366f1'}
+                color={isRecording ? '#ffffff' : theme.primary}
               />
             )}
           </TouchableOpacity>
@@ -735,7 +735,7 @@ export const HisabScreen = React.memo(function HisabScreen({
             style={[
               styles.saveEntryBtn,
               {
-                backgroundColor: quickText.trim().length > 0 ? '#6366f1' : '#7c3aed',
+                backgroundColor: quickText.trim().length > 0 ? theme.primary : theme.primary,
               },
             ]}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
@@ -888,7 +888,7 @@ export const HisabScreen = React.memo(function HisabScreen({
 
           <TouchableOpacity
             onPress={handleOpenNewEntry}
-            style={styles.addNewEntryBtn}
+            style={[styles.addNewEntryBtn, { backgroundColor: theme.primary }]}
             activeOpacity={0.8}
           >
             <Text style={styles.addNewEntryBtnText}>+ Add Entry</Text>
@@ -933,8 +933,8 @@ export const HisabScreen = React.memo(function HisabScreen({
               styles.filterModalTriggerBtn,
               activeFiltersCount > 0
                 ? {
-                    backgroundColor: '#6366f1',
-                    borderColor: '#4f46e5',
+                    backgroundColor: theme.primary,
+                    borderColor: theme.primary,
                   }
                 : {
                     backgroundColor: theme.surfaceAlt,
@@ -949,7 +949,7 @@ export const HisabScreen = React.memo(function HisabScreen({
               color={activeFiltersCount > 0 ? '#ffffff' : theme.text}
             />
             {activeFiltersCount > 0 && (
-              <View style={styles.activeFilterCountBadge}>
+              <View style={[styles.activeFilterCountBadge, { backgroundColor: theme.danger }]}>
                 <Text style={styles.activeFilterCountBadgeText}>{activeFiltersCount}</Text>
               </View>
             )}
@@ -973,7 +973,7 @@ export const HisabScreen = React.memo(function HisabScreen({
                   }}
                   style={[styles.filterChipPill, { backgroundColor: theme.primarySoft }]}
                 >
-                  <Text style={[styles.filterChipPillText, { color: '#6366f1' }]}>
+                  <Text style={[styles.filterChipPillText, { color: theme.primary }]}>
                     Type: {selectedType.toUpperCase()} ✕
                   </Text>
                 </TouchableOpacity>
@@ -987,7 +987,7 @@ export const HisabScreen = React.memo(function HisabScreen({
                   }}
                   style={[styles.filterChipPill, { backgroundColor: theme.accentSoft }]}
                 >
-                  <Text style={[styles.filterChipPillText, { color: '#0284c7' }]}>
+                  <Text style={[styles.filterChipPillText, { color: theme.accent }]}>
                     Category: {selectedCategory} ✕
                   </Text>
                 </TouchableOpacity>
@@ -998,7 +998,7 @@ export const HisabScreen = React.memo(function HisabScreen({
                   onPress={() => setSelectedPayment('all')}
                   style={[styles.filterChipPill, { backgroundColor: theme.successSoft }]}
                 >
-                  <Text style={[styles.filterChipPillText, { color: '#059669' }]}>
+                  <Text style={[styles.filterChipPillText, { color: theme.success }]}>
                     Payment: {selectedPayment} ✕
                   </Text>
                 </TouchableOpacity>
@@ -1012,7 +1012,7 @@ export const HisabScreen = React.memo(function HisabScreen({
                   }}
                   style={[styles.filterChipPill, { backgroundColor: theme.primarySoft }]}
                 >
-                  <Text style={[styles.filterChipPillText, { color: '#4f46e5' }]}>
+                  <Text style={[styles.filterChipPillText, { color: theme.primary }]}>
                     Date: {startDate && endDate && startDate !== endDate ? `${startDate} → ${endDate}` : startDate || endDate} ✕
                   </Text>
                 </TouchableOpacity>
@@ -1026,14 +1026,14 @@ export const HisabScreen = React.memo(function HisabScreen({
                   }}
                   style={[styles.filterChipPill, { backgroundColor: theme.primarySoft }]}
                 >
-                  <Text style={[styles.filterChipPillText, { color: '#9333ea' }]}>
+                  <Text style={[styles.filterChipPillText, { color: theme.primary }]}>
                     Amount: ₹{minAmount || '0'} - ₹{maxAmount || '∞'} ✕
                   </Text>
                 </TouchableOpacity>
               )}
 
               <TouchableOpacity onPress={clearAllFilters} style={styles.clearAllFiltersBtn}>
-                <Text style={styles.clearAllFiltersBtnText}>Reset All</Text>
+                <Text style={[styles.clearAllFiltersBtnText, { color: theme.danger }]}>Reset All</Text>
               </TouchableOpacity>
             </ScrollView>
           </View>
@@ -1119,7 +1119,7 @@ export const HisabScreen = React.memo(function HisabScreen({
             {hasActiveFilters ? (
               <TouchableOpacity
                 onPress={clearAllFilters}
-                style={styles.addNewEntryBtn}
+                style={[styles.addNewEntryBtn, { backgroundColor: theme.primary }]}
                 activeOpacity={0.8}
               >
                 <Text style={styles.addNewEntryBtnText}>Reset All Filters</Text>
@@ -1127,7 +1127,7 @@ export const HisabScreen = React.memo(function HisabScreen({
             ) : (
               <TouchableOpacity
                 onPress={handleOpenNewEntry}
-                style={styles.addNewEntryBtn}
+                style={[styles.addNewEntryBtn, { backgroundColor: theme.primary }]}
                 activeOpacity={0.8}
               >
                 <Text style={styles.addNewEntryBtnText}>+ Add Entry</Text>
@@ -1172,7 +1172,7 @@ export const HisabScreen = React.memo(function HisabScreen({
             <View style={styles.filterModalHeader}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <View style={[styles.filterIconCircle, { backgroundColor: theme.primarySoft }]}>
-                  <AppIcon name="filter" size={14} color="#6366f1" />
+                  <AppIcon name="filter" size={14} color={theme.primary} />
                 </View>
                 <View>
                   <Text style={[styles.filterModalTitle, { color: theme.text }]}>
@@ -1209,7 +1209,7 @@ export const HisabScreen = React.memo(function HisabScreen({
                     styles.dropdownSelectBox,
                     {
                       backgroundColor: theme.surface,
-                      borderColor: openDropdown === 'type' ? '#6366f1' :theme.border,
+                      borderColor: openDropdown === 'type' ? theme.primary :theme.border,
                     },
                   ]}
                   activeOpacity={0.7}
@@ -1262,12 +1262,12 @@ export const HisabScreen = React.memo(function HisabScreen({
                           <Text
                             style={[
                               styles.dropdownItemText,
-                              { color: active ? '#6366f1' : theme.text, fontWeight: active ? '800' : '500' },
+                              { color: active ? theme.primary : theme.text, fontWeight: active ? '800' : '500' },
                             ]}
                           >
                             {t.label}
                           </Text>
-                          {active && <AppIcon name="check" size={14} color="#6366f1" />}
+                          {active && <AppIcon name="check" size={14} color={theme.primary} />}
                         </TouchableOpacity>
                       );
                     })}
@@ -1286,7 +1286,7 @@ export const HisabScreen = React.memo(function HisabScreen({
                     styles.dropdownSelectBox,
                     {
                       backgroundColor: theme.surface,
-                      borderColor: openDropdown === 'category' ? '#0284c7' :theme.border,
+                      borderColor: openDropdown === 'category' ? theme.accent :theme.border,
                     },
                   ]}
                   activeOpacity={0.7}
@@ -1336,13 +1336,13 @@ export const HisabScreen = React.memo(function HisabScreen({
                               <Text
                                 style={[
                                   styles.dropdownItemText,
-                                  { color: active ? '#0284c7' : theme.text, fontWeight: active ? '800' : '500' },
+                                  { color: active ? theme.accent : theme.text, fontWeight: active ? '800' : '500' },
                                 ]}
                               >
                                 {isAll ? 'All Categories' : c}
                               </Text>
                             </View>
-                            {active && <AppIcon name="check" size={14} color="#0284c7" />}
+                            {active && <AppIcon name="check" size={14} color={theme.accent} />}
                           </TouchableOpacity>
                         );
                       })}
@@ -1362,7 +1362,7 @@ export const HisabScreen = React.memo(function HisabScreen({
                     styles.dropdownSelectBox,
                     {
                       backgroundColor: theme.surface,
-                      borderColor: openDropdown === 'payment' ? '#059669' :theme.border,
+                      borderColor: openDropdown === 'payment' ? theme.success :theme.border,
                     },
                   ]}
                   activeOpacity={0.7}
@@ -1407,12 +1407,12 @@ export const HisabScreen = React.memo(function HisabScreen({
                             <Text
                               style={[
                                 styles.dropdownItemText,
-                                { color: active ? '#059669' : theme.text, fontWeight: active ? '800' : '500' },
+                                { color: active ? theme.success : theme.text, fontWeight: active ? '800' : '500' },
                               ]}
                             >
                               {isAll ? 'All Payment Methods' : p}
                             </Text>
-                            {active && <AppIcon name="check" size={14} color="#059669" />}
+                            {active && <AppIcon name="check" size={14} color={theme.success} />}
                           </TouchableOpacity>
                         );
                       })}
@@ -1501,7 +1501,7 @@ export const HisabScreen = React.memo(function HisabScreen({
 
               <TouchableOpacity
                 onPress={() => setFilterModalVisible(false)}
-                style={styles.filterApplyBtn}
+                style={[styles.filterApplyBtn, { backgroundColor: theme.primary }]}
                 activeOpacity={0.8}
               >
                 <Text style={styles.filterApplyBtnText}>
@@ -1586,10 +1586,10 @@ export const HisabScreen = React.memo(function HisabScreen({
                         styles.typePillBtn,
                         active
                           ? t === 'income'
-                            ? { backgroundColor: '#10b981', borderColor: '#059669' }
+                            ? { backgroundColor: theme.success, borderColor: theme.success }
                             : t === 'emi'
-                            ? { backgroundColor: '#f97316', borderColor: '#ea580c' }
-                            : { backgroundColor: '#f43f5e', borderColor: '#e11d48' }
+                            ? { backgroundColor: theme.warning, borderColor: theme.warning }
+                            : { backgroundColor: theme.danger, borderColor: theme.danger }
                           : {
                               backgroundColor: theme.surfaceAlt,
                               borderColor: theme.border,

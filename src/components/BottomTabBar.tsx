@@ -29,7 +29,7 @@ export const BottomTabBar = React.memo(function BottomTabBar({
   const isInsightsActive = activeTab === 'invest' || activeTab === 'loans' || activeTab === 'debts';
   const isSettingsActive = activeTab === 'budgets';
 
-  const activeColor = theme.primary || '#6d28d9';
+  const activeColor = theme.primary || theme.primary;
   const inactiveColor = theme.muted || '#94a3b8';
 
   return (
@@ -111,7 +111,7 @@ export const BottomTabBar = React.memo(function BottomTabBar({
             style={[
               styles.centerFloatingButton,
               {
-                backgroundColor: isRecording ? '#ef4444' : '#6d28d9',
+                backgroundColor: isRecording ? theme.danger : theme.primary,
                 shadowColor: isRecording ? '#ef4444' : '#6d28d9',
               },
             ]}

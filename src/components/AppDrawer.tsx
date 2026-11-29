@@ -312,7 +312,7 @@ export const AppDrawer = React.memo(function AppDrawer({
               }}
             >
               <View style={[styles.iconTile, { backgroundColor: '#0ea5e922' }]}>
-                <AppIcon name="user" size={17} color="#0ea5e9" />
+                <AppIcon name="user" size={17} color={theme.accent} />
               </View>
               <View style={styles.navTextCol}>
                 <Text style={[styles.navLabel, { color: theme.text }]}>Profile</Text>
@@ -334,8 +334,8 @@ export const AppDrawer = React.memo(function AppDrawer({
               style={[styles.logoutBtn, { backgroundColor: theme.dangerSoft || 'rgba(239,68,68,0.12)' }]}
               activeOpacity={0.75}
             >
-              <AppIcon name="logout" size={15} color={theme.danger || '#dc2626'} />
-              <Text style={[styles.logoutText, { color: theme.danger || '#dc2626' }]}>{signedIn ? 'Sign out' : 'Leave offline mode'}</Text>
+              <AppIcon name="logout" size={15} color={theme.danger || theme.danger} />
+              <Text style={[styles.logoutText, { color: theme.danger || theme.danger }]}>{signedIn ? 'Sign out' : 'Leave offline mode'}</Text>
             </TouchableOpacity>
           ) : (
             <TouchableOpacity

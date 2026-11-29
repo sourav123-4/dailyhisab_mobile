@@ -375,12 +375,12 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
             <AppIcon
               name={portfolioStats.isPositive ? 'arrow-up' : 'arrow-down'}
               size={11}
-              color={portfolioStats.isPositive ? '#15803d' : '#b91c1c'}
+              color={portfolioStats.isPositive ? theme.success : '#b91c1c'}
             />
             <Text
               style={[
                 styles.gainBadgeText,
-                { color: portfolioStats.isPositive ? '#15803d' : '#b91c1c' },
+                { color: portfolioStats.isPositive ? theme.success : '#b91c1c' },
               ]}
             >
               {portfolioStats.isPositive ? '+' : ''}
@@ -424,7 +424,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
           <View style={[styles.allocationSegment, { flex: 45, backgroundColor: '#38bdf8' }]} />
           <View style={[styles.allocationSegment, { flex: 35, backgroundColor: '#818cf8' }]} />
           <View style={[styles.allocationSegment, { flex: 12, backgroundColor: '#fbbf24' }]} />
-          <View style={[styles.allocationSegment, { flex: 8, backgroundColor: '#f43f5e' }]} />
+          <View style={[styles.allocationSegment, { flex: 8, backgroundColor: theme.danger }]} />
         </View>
       </View>
 
@@ -556,7 +556,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
           </View>
           <TouchableOpacity
             onPress={openAddModal}
-            style={styles.addNewAssetBtn}
+            style={[styles.addNewAssetBtn, { backgroundColor: theme.primary }]}
             activeOpacity={0.85}
           >
             <AppIcon name="plus" size={13} color="#ffffff" />
@@ -585,7 +585,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                 style={[
                   styles.subTabPill,
                   active
-                    ? { backgroundColor: '#7c3aed' }
+                    ? { backgroundColor: theme.primary }
                     : { backgroundColor: theme.surfaceAlt || 'rgba(148, 163, 184, 0.1)', borderColor: theme.borderSoft || theme.border, borderWidth: 1 },
                 ]}
                 activeOpacity={0.75}
@@ -647,7 +647,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                     style={[
                       styles.statusChip,
                       isSelected
-                        ? { backgroundColor: st.key === 'completed' ? '#15803d' : '#7c3aed', borderColor: st.key === 'completed' ? '#15803d' : '#7c3aed' }
+                        ? { backgroundColor: st.key === 'completed' ? theme.success : theme.primary, borderColor: st.key === 'completed' ? theme.success : theme.primary }
                         : { backgroundColor: theme.surfaceAlt || 'rgba(148, 163, 184, 0.08)', borderColor: theme.borderSoft || theme.border },
                     ]}
                     activeOpacity={0.7}
@@ -681,7 +681,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                     style={[
                       styles.platformChip,
                       isSelected
-                        ? { backgroundColor: '#6366f1' }
+                        ? { backgroundColor: theme.primary }
                         : { backgroundColor: theme.surfaceAlt || 'rgba(148, 163, 184, 0.08)', borderColor: theme.borderSoft || theme.border, borderWidth: 1 },
                     ]}
                     activeOpacity={0.7}
@@ -720,7 +720,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
               <Text style={[styles.emptySub, { color: theme.subtle }]}>
                 {searchQuery ? 'Try adjusting your search query' : 'Tap "Add Asset" to log your first investment.'}
               </Text>
-              <TouchableOpacity onPress={openAddModal} style={styles.addNewAssetBtn}>
+              <TouchableOpacity onPress={openAddModal} style={[styles.addNewAssetBtn, { backgroundColor: theme.primary }]}>
                 <Text style={styles.addNewAssetBtnText}>Add First Asset</Text>
               </TouchableOpacity>
             </View>
@@ -769,7 +769,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                         </Text>
                         {isCompleted && (
                           <View style={styles.completedBadgePill}>
-                            <Text style={styles.completedBadgeText}>All Done ✅</Text>
+                            <Text style={[styles.completedBadgeText, { color: theme.success }]}>All Done ✅</Text>
                           </View>
                         )}
                       </View>
@@ -786,7 +786,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                         </View>
                         {Number(inv.monthlySip) > 0 && (
                           <View style={styles.sipBadgePill}>
-                            <Text style={styles.sipBadgeText}>
+                            <Text style={[styles.sipBadgeText, { color: theme.primary }]}>
                               {money(inv.monthlySip, state.currency)}/mo SIP
                             </Text>
                           </View>
@@ -837,7 +837,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                         <Text
                           style={[
                             styles.toggleStatusMiniBtnText,
-                            { color: isCompleted ? '#15803d' : '#6d28d9' },
+                            { color: isCompleted ? theme.success : theme.primary },
                           ]}
                         >
                           {isCompleted ? '↺ Reactivate' : '✓ Mark Done'}
@@ -847,7 +847,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                       {Number(inv.monthlySip) > 0 && (
                         <TouchableOpacity
                           onPress={() => handlePaySipAction(inv)}
-                          style={styles.paySipMiniBtn}
+                          style={[styles.paySipMiniBtn, { backgroundColor: theme.primary }]}
                           activeOpacity={0.8}
                         >
                           <Text style={styles.paySipMiniBtnText}>⚡ Pay SIP</Text>
@@ -879,7 +879,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                         ]}
                         activeOpacity={0.7}
                       >
-                        <AppIcon name="trash" size={11} color="#ef4444" />
+                        <AppIcon name="trash" size={11} color={theme.danger} />
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -916,7 +916,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
             </View>
             <TouchableOpacity
               onPress={handleMarkAllSipsDone}
-              style={styles.markAllSipsDoneBtn}
+              style={[styles.markAllSipsDoneBtn, { backgroundColor: theme.primary }]}
               activeOpacity={0.85}
             >
               <Text style={styles.markAllSipsDoneBtnText}>✨ Mark All Done</Text>
@@ -938,7 +938,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
               <Text style={[styles.emptySub, { color: theme.subtle }]}>
                 Add a monthly SIP amount to any investment to track it here.
               </Text>
-              <TouchableOpacity onPress={openAddModal} style={styles.addNewAssetBtn}>
+              <TouchableOpacity onPress={openAddModal} style={[styles.addNewAssetBtn, { backgroundColor: theme.primary }]}>
                 <Text style={styles.addNewAssetBtnText}>+ Start New SIP</Text>
               </TouchableOpacity>
             </View>
@@ -979,7 +979,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                       <Text
                         style={[
                           styles.sipActiveStatusText,
-                          { color: isPaidThisMonth ? '#15803d' : '#6d28d9' },
+                          { color: isPaidThisMonth ? theme.success : theme.primary },
                         ]}
                       >
                         {isPaidThisMonth ? 'Paid this Month ✅' : 'Pending Due ⏰'}
@@ -1005,7 +1005,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                         onPress={() => handlePaySipAction(sipInv)}
                         style={[
                           styles.logSipInstallmentBtn,
-                          isPaidThisMonth && { backgroundColor: '#15803d' },
+                          isPaidThisMonth && { backgroundColor: theme.success },
                         ]}
                         activeOpacity={0.85}
                       >
@@ -1025,7 +1025,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                         ]}
                         activeOpacity={0.7}
                       >
-                        <AppIcon name="check" size={11} color={isCompleted ? '#15803d' : theme.text} />
+                        <AppIcon name="check" size={11} color={isCompleted ? theme.success : theme.text} />
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -1073,7 +1073,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                         styles.allocationProgressBar,
                         {
                           width: `${Math.min(100, Math.max(8, parseFloat(cat.percent)))}%`,
-                          backgroundColor: '#7c3aed',
+                          backgroundColor: theme.primary,
                         },
                       ]}
                     />
@@ -1166,7 +1166,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                 <Text style={[styles.projectionAmount, { color: theme.text }]}>
                   {money(portfolioStats.totalCurrent + portfolioStats.totalMonthlySip * 12 * 1.06, state.currency)}
                 </Text>
-                <Text style={[styles.projectionGain, { color: '#16a34a' }]}>+12% return</Text>
+                <Text style={[styles.projectionGain, { color: theme.success }]}>+12% return</Text>
               </View>
 
               <View
@@ -1181,7 +1181,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                 <Text style={[styles.projectionAmount, { color: theme.text }]}>
                   {money(portfolioStats.totalCurrent * 1.4 + portfolioStats.totalMonthlySip * 36 * 1.2, state.currency)}
                 </Text>
-                <Text style={[styles.projectionGain, { color: '#16a34a' }]}>Compounded 3Y</Text>
+                <Text style={[styles.projectionGain, { color: theme.success }]}>Compounded 3Y</Text>
               </View>
 
               <View
@@ -1196,7 +1196,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                 <Text style={[styles.projectionAmount, { color: theme.text }]}>
                   {money(portfolioStats.totalCurrent * 1.76 + portfolioStats.totalMonthlySip * 60 * 1.35, state.currency)}
                 </Text>
-                <Text style={[styles.projectionGain, { color: '#16a34a' }]}>Power of SIP 🚀</Text>
+                <Text style={[styles.projectionGain, { color: theme.success }]}>Power of SIP 🚀</Text>
               </View>
             </View>
           </View>
@@ -1268,7 +1268,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                           style={[
                             styles.categorySelectChip,
                             sel
-                              ? { backgroundColor: '#7c3aed', borderColor: '#7c3aed' }
+                              ? { backgroundColor: theme.primary, borderColor: theme.primary }
                               : { backgroundColor: theme.surfaceAlt || 'rgba(148, 163, 184, 0.08)', borderColor: theme.borderSoft || theme.border },
                           ]}
                           activeOpacity={0.7}
@@ -1309,7 +1309,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                           style={[
                             styles.categorySelectChip,
                             sel
-                              ? { backgroundColor: '#6366f1', borderColor: '#6366f1' }
+                              ? { backgroundColor: theme.primary, borderColor: theme.primary }
                               : { backgroundColor: theme.surfaceAlt || 'rgba(148, 163, 184, 0.08)', borderColor: theme.borderSoft || theme.border },
                           ]}
                           activeOpacity={0.7}
@@ -1396,7 +1396,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                           style={[
                             styles.categorySelectChip,
                             sel
-                              ? { backgroundColor: st.key === 'completed' ? '#15803d' : '#7c3aed', borderColor: st.key === 'completed' ? '#15803d' : '#7c3aed' }
+                              ? { backgroundColor: st.key === 'completed' ? theme.success : theme.primary, borderColor: st.key === 'completed' ? theme.success : theme.primary }
                               : { backgroundColor: theme.surfaceAlt || 'rgba(148, 163, 184, 0.08)', borderColor: theme.borderSoft || theme.border },
                           ]}
                           activeOpacity={0.7}

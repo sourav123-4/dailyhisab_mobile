@@ -214,7 +214,7 @@ export const VoiceAssistantModal = React.memo(function VoiceAssistantModal({
           <View style={styles.cardHeader}>
             <View style={styles.headerTitleRow}>
               <View style={[styles.headerIconBadge, { backgroundColor: theme.primarySoft }]}>
-                <AppIcon name="voice" size={16} color="#7c3aed" />
+                <AppIcon name="voice" size={16} color={theme.primary} />
               </View>
               <Text style={[styles.modalTitle, { color: theme.text }]}>Voice AI Assistant</Text>
             </View>
@@ -232,7 +232,7 @@ export const VoiceAssistantModal = React.memo(function VoiceAssistantModal({
             /* Result Preview Screen */
             <View style={styles.resultContainer}>
               <View style={[styles.speechQuoteBox, { backgroundColor: theme.surface, borderColor: theme.primarySoft }]}>
-                <Text style={styles.speechQuoteLabel}>🎙️ Heard:</Text>
+                <Text style={[styles.speechQuoteLabel, { color: theme.primary }]}>🎙️ Heard:</Text>
                 <Text style={[styles.speechQuoteText, { color: theme.text }]} numberOfLines={3}>
                   "{transcribedText}"
                 </Text>
@@ -248,7 +248,7 @@ export const VoiceAssistantModal = React.memo(function VoiceAssistantModal({
                       const isIncome = entry.type === 'income';
                       const isInvest = entry.type === 'investment';
                       const isEmi = entry.type === 'emi';
-                      const badgeColor = isIncome ? '#10b981' : isInvest ? '#6366f1' : isEmi ? '#f59e0b' : '#ef4444';
+                      const badgeColor = isIncome ? theme.success : isInvest ? theme.primary : isEmi ? theme.warning : theme.danger;
                       const badgeBg = isIncome ? 'rgba(16,185,129,0.12)' : isInvest ? 'rgba(99,102,241,0.12)' : isEmi ? 'rgba(245,158,11,0.12)' : 'rgba(239,68,68,0.12)';
 
                       return (
@@ -278,7 +278,7 @@ export const VoiceAssistantModal = React.memo(function VoiceAssistantModal({
                                 {entry.category}
                               </Text>
                               <Text style={[styles.entryBullet, { color: theme.subtle }]}>•</Text>
-                              <Text style={[styles.entryMethod, { color: '#8b5cf6' }]}>
+                              <Text style={[styles.entryMethod, { color: theme.primary }]}>
                                 {entry.paymentMethod || 'UPI'}
                               </Text>
                             </View>
@@ -310,7 +310,7 @@ export const VoiceAssistantModal = React.memo(function VoiceAssistantModal({
               <View style={styles.resultActions}>
                 {parsedEntries.length > 0 && onConfirmEntries && (
                   <TouchableOpacity
-                    style={[styles.primaryActionButton, { backgroundColor: '#7c3aed' }]}
+                    style={[styles.primaryActionButton, { backgroundColor: theme.primary }]}
                     onPress={() => onConfirmEntries(parsedEntries)}
                     activeOpacity={0.85}
                   >
@@ -333,7 +333,7 @@ export const VoiceAssistantModal = React.memo(function VoiceAssistantModal({
                       onPress={() => onEditInHisab(transcribedText)}
                       activeOpacity={0.7}
                     >
-                      <AppIcon name="edit" size={14} color="#7c3aed" />
+                      <AppIcon name="edit" size={14} color={theme.primary} />
                       <Text style={[styles.secondaryActionButtonText, { color: theme.text }]}>
                         Edit in Hisab
                       </Text>
@@ -352,7 +352,7 @@ export const VoiceAssistantModal = React.memo(function VoiceAssistantModal({
                       onPress={onResetVoice}
                       activeOpacity={0.7}
                     >
-                      <AppIcon name="refresh" size={14} color="#7c3aed" />
+                      <AppIcon name="refresh" size={14} color={theme.primary} />
                       <Text style={[styles.secondaryActionButtonText, { color: theme.text }]}>
                         Speak Again
                       </Text>
@@ -368,16 +368,16 @@ export const VoiceAssistantModal = React.memo(function VoiceAssistantModal({
               {!isRecording && !isTranscribing && (
                 <>
                   <Animated.View style={[styles.floatingBubble, styles.bubbleDoc, { transform: [{ translateY: floatAnim }] }]}>
-                    <AppIcon name="hisab" size={16} color="#8b5cf6" />
+                    <AppIcon name="hisab" size={16} color={theme.primary} />
                   </Animated.View>
                   <Animated.View style={[styles.floatingBubble, styles.bubbleCart, { transform: [{ translateY: floatAnim }] }]}>
-                    <AppIcon name="shopping" size={16} color="#8b5cf6" />
+                    <AppIcon name="shopping" size={16} color={theme.primary} />
                   </Animated.View>
                   <Animated.View style={[styles.floatingBubble, styles.bubbleHome, { transform: [{ translateY: floatAnim }] }]}>
-                    <AppIcon name="food" size={16} color="#8b5cf6" />
+                    <AppIcon name="food" size={16} color={theme.primary} />
                   </Animated.View>
                   <Animated.View style={[styles.floatingBubble, styles.bubbleCar, { transform: [{ translateY: floatAnim }] }]}>
-                    <AppIcon name="transport" size={16} color="#8b5cf6" />
+                    <AppIcon name="transport" size={16} color={theme.primary} />
                   </Animated.View>
                 </>
               )}
@@ -410,7 +410,7 @@ export const VoiceAssistantModal = React.memo(function VoiceAssistantModal({
                 style={[
                   styles.centerGlowingMicButton,
                   {
-                    backgroundColor: isTranscribing ? '#4f46e5' : isRecording ? '#ef4444' : '#7c3aed',
+                    backgroundColor: isTranscribing ? theme.primary : isRecording ? theme.danger : theme.primary,
                     shadowColor: isRecording ? '#ef4444' : '#7c3aed',
                   },
                 ]}
@@ -424,7 +424,7 @@ export const VoiceAssistantModal = React.memo(function VoiceAssistantModal({
 
               {/* Status Header / Timer */}
               {isRecording ? (
-                <View style={styles.recordingTimerBadge}>
+                <View style={[styles.recordingTimerBadge, { backgroundColor: theme.danger }]}>
                   <View style={styles.recordingDot} />
                   <Text style={styles.recordingTimerText}>{formatTimer(recordingDuration)}</Text>
                 </View>
@@ -433,13 +433,13 @@ export const VoiceAssistantModal = React.memo(function VoiceAssistantModal({
               {/* Equalizer Sound Wave Bars when Recording */}
               {isRecording ? (
                 <View style={styles.equalizerRow}>
-                  <Animated.View style={[styles.equalizerBar, { height: 42, transform: [{ scaleY: Animated.divide(bar1, 42) }], backgroundColor: '#ef4444' }]} />
-                  <Animated.View style={[styles.equalizerBar, { height: 42, transform: [{ scaleY: Animated.divide(bar2, 42) }], backgroundColor: '#ef4444' }]} />
-                  <Animated.View style={[styles.equalizerBar, { height: 42, transform: [{ scaleY: Animated.divide(bar3, 42) }], backgroundColor: '#ef4444' }]} />
-                  <Animated.View style={[styles.equalizerBar, { height: 42, transform: [{ scaleY: Animated.divide(bar4, 42) }], backgroundColor: '#ef4444' }]} />
-                  <Animated.View style={[styles.equalizerBar, { height: 42, transform: [{ scaleY: Animated.divide(bar5, 42) }], backgroundColor: '#ef4444' }]} />
-                  <Animated.View style={[styles.equalizerBar, { height: 42, transform: [{ scaleY: Animated.divide(bar6, 42) }], backgroundColor: '#ef4444' }]} />
-                  <Animated.View style={[styles.equalizerBar, { height: bar7, backgroundColor: '#ef4444' }]} />
+                  <Animated.View style={[styles.equalizerBar, { height: 42, transform: [{ scaleY: Animated.divide(bar1, 42) }], backgroundColor: theme.danger }]} />
+                  <Animated.View style={[styles.equalizerBar, { height: 42, transform: [{ scaleY: Animated.divide(bar2, 42) }], backgroundColor: theme.danger }]} />
+                  <Animated.View style={[styles.equalizerBar, { height: 42, transform: [{ scaleY: Animated.divide(bar3, 42) }], backgroundColor: theme.danger }]} />
+                  <Animated.View style={[styles.equalizerBar, { height: 42, transform: [{ scaleY: Animated.divide(bar4, 42) }], backgroundColor: theme.danger }]} />
+                  <Animated.View style={[styles.equalizerBar, { height: 42, transform: [{ scaleY: Animated.divide(bar5, 42) }], backgroundColor: theme.danger }]} />
+                  <Animated.View style={[styles.equalizerBar, { height: 42, transform: [{ scaleY: Animated.divide(bar6, 42) }], backgroundColor: theme.danger }]} />
+                  <Animated.View style={[styles.equalizerBar, { height: bar7, backgroundColor: theme.danger }]} />
                 </View>
               ) : null}
 
@@ -494,7 +494,7 @@ export const VoiceAssistantModal = React.memo(function VoiceAssistantModal({
                         }}
                         activeOpacity={0.7}
                       >
-                        <Text style={[styles.suggestionChipText, { color: '#7c3aed' }]}>{chip.label}</Text>
+                        <Text style={[styles.suggestionChipText, { color: theme.primary }]}>{chip.label}</Text>
                       </TouchableOpacity>
                     ))}
                   </View>

@@ -116,7 +116,7 @@ export const TopHeader = React.memo(function TopHeader({
       </TouchableOpacity>
       <TouchableOpacity
         onPress={onOpenProfile || onOpenDrawer}
-        style={styles.avatarMiniCircle}
+        style={[styles.avatarMiniCircle, { backgroundColor: theme.primary, borderColor: theme.primary }]}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         activeOpacity={0.8}
         accessibilityLabel="Open profile"
@@ -137,7 +137,7 @@ export const TopHeader = React.memo(function TopHeader({
           accessibilityLabel="Open navigation menu"
           activeOpacity={0.7}
         >
-          <AppIcon name="menu" size={22} color="#7c3aed" />
+          <AppIcon name="menu" size={22} color={theme.primary} />
         </TouchableOpacity>
 
         {/* Center Greeting & Formatted User Name */}
@@ -145,7 +145,7 @@ export const TopHeader = React.memo(function TopHeader({
           <Text style={[styles.greetingSub, { color: theme.subtle || '#94a3b8' }]} numberOfLines={1}>
             {getGreeting()}
           </Text>
-          <Text style={[styles.greetingName, { color: '#7c3aed' }]} numberOfLines={1}>
+          <Text style={[styles.greetingName, { color: theme.primary }]} numberOfLines={1}>
             {formatDisplayName(displayName).split(' ')[0]}
           </Text>
         </View>
@@ -176,11 +176,11 @@ export const TopHeader = React.memo(function TopHeader({
           <AppIcon
             name={activeTab === 'notifications' ? 'chevron-left' : 'menu'}
             size={activeTab === 'notifications' ? 20 : 22}
-            color="#7c3aed"
+            color={theme.primary}
           />
         </TouchableOpacity>
 
-        <Text style={[styles.screenTitle, { color: '#7c3aed' }]} numberOfLines={1}>
+        <Text style={[styles.screenTitle, { color: theme.primary }]} numberOfLines={1}>
           {getScreenTitle()}
         </Text>
       </View>
@@ -267,15 +267,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(91, 141, 246, 0.12)',
-    borderColor: 'rgba(91, 141, 246, 0.55)',
+    backgroundColor: 'rgba(20, 184, 166, 0.12)',
+    borderColor: 'rgba(20, 184, 166, 0.5)',
     borderWidth: 1,
     borderRadius: 11,
     paddingHorizontal: 9,
     paddingVertical: 6,
   },
   titanPillIcon: { fontSize: 12 },
-  titanPillText: { color: '#3B6FE0', fontWeight: '800', fontSize: 12 },
+  titanPillText: { color: '#14B8A6', fontWeight: '800', fontSize: 12 },
   avatarMiniCircle: {
     width: 36,
     height: 36,

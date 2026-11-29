@@ -331,22 +331,22 @@ export const NotificationsScreen = React.memo(function NotificationsScreen({
   ): { icon: IconName; bg: string; color: string; label: string } => {
     switch (category) {
       case 'emi':
-        return { icon: 'loans', bg: 'rgba(239, 68, 68, 0.12)', color: '#ef4444', label: 'EMI Due' };
+        return { icon: 'loans', bg: 'rgba(239, 68, 68, 0.12)', color: theme.danger, label: 'EMI Due' };
       case 'card':
-        return { icon: 'loans', bg: 'rgba(244, 63, 94, 0.12)', color: '#f43f5e', label: 'Card Due' };
+        return { icon: 'loans', bg: 'rgba(244, 63, 94, 0.12)', color: theme.danger, label: 'Card Due' };
       case 'debt':
-        return { icon: 'debts', bg: 'rgba(234, 88, 12, 0.12)', color: '#ea580c', label: 'Udhar Due' };
+        return { icon: 'debts', bg: 'rgba(234, 88, 12, 0.12)', color: theme.warning, label: 'Udhar Due' };
       case 'income':
-        return { icon: 'salary', bg: 'rgba(16, 185, 129, 0.12)', color: '#10b981', label: 'Income' };
+        return { icon: 'salary', bg: 'rgba(16, 185, 129, 0.12)', color: theme.success, label: 'Income' };
       case 'budget':
-        return { icon: 'bills', bg: 'rgba(245, 158, 11, 0.12)', color: '#f59e0b', label: 'Budget' };
+        return { icon: 'bills', bg: 'rgba(245, 158, 11, 0.12)', color: theme.warning, label: 'Budget' };
       case 'security':
-        return { icon: 'shield-check', bg: 'rgba(59, 130, 246, 0.12)', color: '#3b82f6', label: 'Cloud Sync' };
+        return { icon: 'shield-check', bg: 'rgba(59, 130, 246, 0.12)', color: theme.accent, label: 'Cloud Sync' };
       case 'invest':
         return { icon: 'stocks', bg: 'rgba(6, 182, 212, 0.12)', color: '#06b6d4', label: 'Investment' };
       case 'system':
       default:
-        return { icon: 'dashboard', bg: 'rgba(139, 92, 246, 0.12)', color: '#8b5cf6', label: 'Goal' };
+        return { icon: 'dashboard', bg: 'rgba(139, 92, 246, 0.12)', color: theme.primary, label: 'Goal' };
     }
   };
 
@@ -370,7 +370,7 @@ export const NotificationsScreen = React.memo(function NotificationsScreen({
             <View style={styles.summaryTitleRow}>
               <Text style={[styles.summaryTitle, { color: theme.text }]}>Activity & Alerts</Text>
               {unreadCount > 0 && (
-                <View style={styles.unreadCountPill}>
+                <View style={[styles.unreadCountPill, { backgroundColor: theme.accent }]}>
                   <Text style={styles.unreadCountText}>{unreadCount} New</Text>
                 </View>
               )}
@@ -567,7 +567,7 @@ export const NotificationsScreen = React.memo(function NotificationsScreen({
                           {meta.label}
                         </Text>
                       </View>
-                      {!item.isRead && <View style={styles.unreadDot} />}
+                      {!item.isRead && <View style={[styles.unreadDot, { backgroundColor: theme.accent }]} />}
                     </View>
                     <Text style={[styles.timeText, { color: theme.subtle }]}>
                       {item.time}
@@ -621,8 +621,8 @@ export const NotificationsScreen = React.memo(function NotificationsScreen({
             ]}
             activeOpacity={0.7}
           >
-            <AppIcon name="trash" size={14} color="#ef4444" />
-            <Text style={styles.clearAllText}>Clear All Notifications</Text>
+            <AppIcon name="trash" size={14} color={theme.danger} />
+            <Text style={[styles.clearAllText, { color: theme.danger }]}>Clear All Notifications</Text>
           </TouchableOpacity>
         </View>
       )}

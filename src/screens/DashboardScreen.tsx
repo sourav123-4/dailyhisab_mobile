@@ -165,15 +165,15 @@ export const DashboardScreen = React.memo(function DashboardScreen({
     const totalExp = categoriesList.reduce((acc, cat) => acc + (expensesByCategory[cat] || 0), 0);
 
     const colorPalette = [
-      '#6366f1',
-      '#10b981',
-      '#f59e0b',
-      '#ef4444',
-      '#8b5cf6',
+      theme.primary,
+      theme.success,
+      theme.warning,
+      theme.danger,
+      theme.primary,
       '#06b6d4',
       '#ec4899',
       '#14b8a6',
-      '#f97316',
+      theme.warning,
     ];
 
     return categoriesList.map((cat, idx) => {
@@ -259,11 +259,11 @@ export const DashboardScreen = React.memo(function DashboardScreen({
         icon: 'income',
         emoji: '💰',
         bg: isDark ? '#062d1f' : '#dcfce7',
-        color: isDark ? '#34d399' : '#15803d',
+        color: isDark ? '#34d399' : theme.success,
         border: isDark ? '#047857' : '#bbf7d0',
         pillBg: isDark ? '#064e3b' : '#dcfce7',
-        pillColor: isDark ? '#a7f3d0' : '#15803d',
-        amountColor: isDark ? '#34d399' : '#16a34a',
+        pillColor: isDark ? '#a7f3d0' : theme.success,
+        amountColor: isDark ? '#34d399' : theme.success,
       };
     }
 
@@ -276,11 +276,11 @@ export const DashboardScreen = React.memo(function DashboardScreen({
           icon: 'bills',
           emoji: '⚡',
           bg: isDark ? '#2a0c04' : '#fff7ed',
-          color: isDark ? '#fb923c' : '#ea580c',
+          color: isDark ? '#fb923c' : theme.warning,
           border: isDark ? '#7c2d12' : '#fed7aa',
           pillBg: isDark ? '#431407' : '#ffedd5',
           pillColor: isDark ? '#fdba74' : '#c2410c',
-          amountColor: isDark ? '#fb7185' : '#e11d48',
+          amountColor: isDark ? theme.danger : theme.danger,
         };
       case 'food':
       case 'dining':
@@ -289,11 +289,11 @@ export const DashboardScreen = React.memo(function DashboardScreen({
           icon: 'food',
           emoji: '🍽',
           bg: isDark ? '#3b0716' : '#fff1f2',
-          color: isDark ? '#fb7185' : '#e11d48',
+          color: isDark ? theme.danger : theme.danger,
           border: isDark ? '#881337' : '#fecdd3',
           pillBg: isDark ? '#4c0519' : '#ffe4e6',
           pillColor: isDark ? '#fda4af' : '#be123c',
-          amountColor: isDark ? '#fb7185' : '#e11d48',
+          amountColor: isDark ? theme.danger : theme.danger,
         };
       case 'transport':
       case 'fuel':
@@ -303,22 +303,22 @@ export const DashboardScreen = React.memo(function DashboardScreen({
           icon: 'transport',
           emoji: '⛽',
           bg: isDark ? '#032035' : '#f0f9ff',
-          color: isDark ? '#38bdf8' : '#0284c7',
+          color: isDark ? '#38bdf8' : theme.accent,
           border: isDark ? '#075985' : '#bae6fd',
           pillBg: isDark ? '#082f49' : '#e0f2fe',
           pillColor: isDark ? '#7dd3fc' : '#0369a1',
-          amountColor: isDark ? '#fb7185' : '#e11d48',
+          amountColor: isDark ? theme.danger : theme.danger,
         };
       case 'shopping':
         return {
           icon: 'shopping',
           emoji: '🛍',
           bg: isDark ? '#24043e' : '#faf5ff',
-          color: isDark ? '#c084fc' : '#9333ea',
+          color: isDark ? '#c084fc' : theme.primary,
           border: isDark ? '#581c87' : '#e9d5ff',
           pillBg: isDark ? '#3b0764' : '#f3e8ff',
           pillColor: isDark ? '#d8b4fe' : '#7e22ce',
-          amountColor: isDark ? '#fb7185' : '#e11d48',
+          amountColor: isDark ? theme.danger : theme.danger,
         };
       case 'invest':
       case 'stocks':
@@ -327,11 +327,11 @@ export const DashboardScreen = React.memo(function DashboardScreen({
           icon: 'invest',
           emoji: '📈',
           bg: isDark ? '#110e38' : '#eef2ff',
-          color: isDark ? '#818cf8' : '#4f46e5',
+          color: isDark ? '#818cf8' : theme.primary,
           border: isDark ? '#312e81' : '#c7d2fe',
           pillBg: isDark ? '#1e1b4b' : '#e0e7ff',
           pillColor: isDark ? '#a5b4fc' : '#3730a3',
-          amountColor: isDark ? '#a5b4fc' : '#6366f1',
+          amountColor: isDark ? '#a5b4fc' : theme.primary,
         };
       default:
         return {
@@ -342,7 +342,7 @@ export const DashboardScreen = React.memo(function DashboardScreen({
           border: isDark ? '#334155' : '#e2e8f0',
           pillBg: isDark ? '#1e293b' : '#f1f5f9',
           pillColor: isDark ? '#cbd5e1' : '#475569',
-          amountColor: isDark ? '#fb7185' : '#e11d48',
+          amountColor: isDark ? theme.danger : theme.danger,
         };
     }
   };
@@ -526,19 +526,19 @@ export const DashboardScreen = React.memo(function DashboardScreen({
               activeOpacity={0.7}
             >
               {isTranscribing ? (
-                <ActivityIndicator size="small" color="#7c3aed" />
+                <ActivityIndicator size="small" color={theme.primary} />
               ) : (
                 <AppIcon
                   name="voice"
                   size={16}
-                  color={isRecording ? '#ffffff' : '#7c3aed'}
+                  color={isRecording ? '#ffffff' : theme.primary}
                 />
               )}
             </TouchableOpacity>
 
             <TouchableOpacity
               onPress={handleSave}
-              style={styles.aiSaveButton}
+              style={[styles.aiSaveButton, { backgroundColor: theme.primary }]}
               hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
               activeOpacity={0.8}
               disabled={quickText.trim().length === 0}
@@ -762,13 +762,13 @@ export const DashboardScreen = React.memo(function DashboardScreen({
                           ),
                           100
                         )}%`,
-                        backgroundColor: '#10b981',
+                        backgroundColor: theme.success,
                       },
                     ]}
                   />
                 </View>
                 <View style={styles.barFooterLabelRow}>
-                  <View style={[styles.dotIndicator, { backgroundColor: '#10b981' }]} />
+                  <View style={[styles.dotIndicator, { backgroundColor: theme.success }]} />
                   <Text
                     style={[styles.barColumnLabel, { color: theme.text }]}
                     numberOfLines={1}
@@ -822,13 +822,13 @@ export const DashboardScreen = React.memo(function DashboardScreen({
                           ),
                           100
                         )}%`,
-                        backgroundColor: '#f43f5e',
+                        backgroundColor: theme.danger,
                       },
                     ]}
                   />
                 </View>
                 <View style={styles.barFooterLabelRow}>
-                  <View style={[styles.dotIndicator, { backgroundColor: '#f43f5e' }]} />
+                  <View style={[styles.dotIndicator, { backgroundColor: theme.danger }]} />
                   <Text
                     style={[styles.barColumnLabel, { color: theme.text }]}
                     numberOfLines={1}
@@ -882,13 +882,13 @@ export const DashboardScreen = React.memo(function DashboardScreen({
                           ),
                           100
                         )}%`,
-                        backgroundColor: '#6366f1',
+                        backgroundColor: theme.primary,
                       },
                     ]}
                   />
                 </View>
                 <View style={styles.barFooterLabelRow}>
-                  <View style={[styles.dotIndicator, { backgroundColor: '#6366f1' }]} />
+                  <View style={[styles.dotIndicator, { backgroundColor: theme.primary }]} />
                   <Text
                     style={[styles.barColumnLabel, { color: theme.text }]}
                     numberOfLines={1}
@@ -942,13 +942,13 @@ export const DashboardScreen = React.memo(function DashboardScreen({
                           ),
                           100
                         )}%`,
-                        backgroundColor: '#ea580c',
+                        backgroundColor: theme.warning,
                       },
                     ]}
                   />
                 </View>
                 <View style={styles.barFooterLabelRow}>
-                  <View style={[styles.dotIndicator, { backgroundColor: '#ea580c' }]} />
+                  <View style={[styles.dotIndicator, { backgroundColor: theme.warning }]} />
                   <Text
                     style={[styles.barColumnLabel, { color: theme.text }]}
                     numberOfLines={1}
@@ -1338,7 +1338,7 @@ export const DashboardScreen = React.memo(function DashboardScreen({
                           ]}
                           activeOpacity={0.6}
                         >
-                          <AppIcon name="trash" size={11} color="#ef4444" />
+                          <AppIcon name="trash" size={11} color={theme.danger} />
                         </TouchableOpacity>
                       </View>
                     </View>
@@ -1409,7 +1409,7 @@ export const DashboardScreen = React.memo(function DashboardScreen({
                         {t.category} • {t.paymentMethod}
                       </Text>
                     </View>
-                    <Text style={styles.merchantAmount}>
+                    <Text style={[styles.merchantAmount, { color: theme.danger }]}>
                       -{money(t.amount, state.currency)}
                     </Text>
                   </View>
@@ -1418,7 +1418,7 @@ export const DashboardScreen = React.memo(function DashboardScreen({
 
             <TouchableOpacity
               onPress={() => setActiveReportModal(null)}
-              style={styles.modalDoneBtn}
+              style={[styles.modalDoneBtn, { backgroundColor: theme.primary }]}
             >
               <Text style={styles.modalDoneBtnText}>Close Report</Text>
             </TouchableOpacity>
@@ -1461,13 +1461,13 @@ export const DashboardScreen = React.memo(function DashboardScreen({
             <View style={styles.yearlyStatsRow}>
               <View style={styles.yearlyStatBox}>
                 <Text style={styles.yearlyStatLabel}>Annual Inflow</Text>
-                <Text style={styles.yearlyStatValGreen}>
+                <Text style={[styles.yearlyStatValGreen, { color: theme.success }]}>
                   {money(178200, state.currency)}
                 </Text>
               </View>
               <View style={styles.yearlyStatBox}>
                 <Text style={styles.yearlyStatLabel}>Annual Outflow</Text>
-                <Text style={styles.yearlyStatValRed}>
+                <Text style={[styles.yearlyStatValRed, { color: theme.danger }]}>
                   {money(175144, state.currency)}
                 </Text>
               </View>
@@ -1488,10 +1488,10 @@ export const DashboardScreen = React.memo(function DashboardScreen({
                   <Text style={[styles.yearlyMonthText, { color: theme.text }]}>
                     {m.month}
                   </Text>
-                  <Text style={{ color: '#059669', fontWeight: '700' }}>
+                  <Text style={{ color: theme.success, fontWeight: '700' }}>
                     +{money(m.income, state.currency)}
                   </Text>
-                  <Text style={{ color: '#dc2626', fontWeight: '700' }}>
+                  <Text style={{ color: theme.danger, fontWeight: '700' }}>
                     -{money(m.outflow, state.currency)}
                   </Text>
                 </View>
@@ -1500,7 +1500,7 @@ export const DashboardScreen = React.memo(function DashboardScreen({
 
             <TouchableOpacity
               onPress={() => setActiveReportModal(null)}
-              style={styles.modalDoneBtn}
+              style={[styles.modalDoneBtn, { backgroundColor: theme.primary }]}
             >
               <Text style={styles.modalDoneBtnText}>Done</Text>
             </TouchableOpacity>
@@ -1579,7 +1579,7 @@ export const DashboardScreen = React.memo(function DashboardScreen({
                   'Select any bank CSV export file from device storage to auto-map records.',
                 );
               }}
-              style={styles.modalDoneBtn}
+              style={[styles.modalDoneBtn, { backgroundColor: theme.primary }]}
             >
               <Text style={styles.modalDoneBtnText}>Browse & Import CSV</Text>
             </TouchableOpacity>

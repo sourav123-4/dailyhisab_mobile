@@ -407,7 +407,7 @@ export const DebtsScreen = React.memo(function DebtsScreen({
           </View>
           <TouchableOpacity
             onPress={() => openAddModal('lent')}
-            style={styles.addNewDebtBtn}
+            style={[styles.addNewDebtBtn, { backgroundColor: theme.primary }]}
             activeOpacity={0.85}
           >
             <AppIcon name="plus" size={13} color="#ffffff" />
@@ -436,7 +436,7 @@ export const DebtsScreen = React.memo(function DebtsScreen({
                 style={[
                   styles.subTabPill,
                   active
-                    ? { backgroundColor: '#7c3aed' }
+                    ? { backgroundColor: theme.primary }
                     : {
                         backgroundColor: theme.surfaceAlt || 'rgba(148, 163, 184, 0.1)',
                         borderColor: theme.borderSoft || theme.border,
@@ -503,7 +503,7 @@ export const DebtsScreen = React.memo(function DebtsScreen({
             <Text style={[styles.emptySub, { color: theme.subtle }]}>
               {searchQuery ? 'Try adjusting your search query' : 'Tap "Add Udhar" to track lent or borrowed money.'}
             </Text>
-            <TouchableOpacity onPress={() => openAddModal('lent')} style={styles.addNewDebtBtn}>
+            <TouchableOpacity onPress={() => openAddModal('lent')} style={[styles.addNewDebtBtn, { backgroundColor: theme.primary }]}>
               <Text style={styles.addNewDebtBtnText}>Add First Record</Text>
             </TouchableOpacity>
           </View>
@@ -537,10 +537,10 @@ export const DebtsScreen = React.memo(function DebtsScreen({
                           ?theme.successSoft: isLent
                           ?theme.primarySoft:theme.dangerSoft,
                         borderColor: isSettled
-                          ? '#10b981'
+                          ? theme.success
                           : isLent
-                          ? '#8b5cf6'
-                          : '#ef4444',
+                          ? theme.primary
+                          : theme.danger,
                       },
                     ]}
                   >
@@ -566,7 +566,7 @@ export const DebtsScreen = React.memo(function DebtsScreen({
                         <Text
                           style={[
                             styles.debtTypePillText,
-                            { color: isLent ? '#15803d' : '#b91c1c' },
+                            { color: isLent ? theme.success : '#b91c1c' },
                           ]}
                         >
                           {isLent ? 'Lent (To Receive)' : 'Borrowed (To Pay)'}
@@ -613,7 +613,7 @@ export const DebtsScreen = React.memo(function DebtsScreen({
                       <Text
                         style={[
                           styles.statusPillBadgeText,
-                          { color: isSettled ? '#15803d' : '#d97706' },
+                          { color: isSettled ? theme.success : theme.warning },
                         ]}
                       >
                         {isSettled ? 'Settled' : debt.settledAmount > 0 ? 'Part paid' : 'Pending'}
@@ -629,7 +629,7 @@ export const DebtsScreen = React.memo(function DebtsScreen({
                       <View
                         style={[
                           styles.progressFill,
-                          { width: `${Math.min(100, (debt.settledAmount / debt.amount) * 100)}%`, backgroundColor: isSettled ? '#10b981' : '#f59e0b' },
+                          { width: `${Math.min(100, (debt.settledAmount / debt.amount) * 100)}%`, backgroundColor: isSettled ? theme.success : theme.warning },
                         ]}
                       />
                     </View>
@@ -663,8 +663,8 @@ export const DebtsScreen = React.memo(function DebtsScreen({
                         style={styles.settleActionBtn}
                         activeOpacity={0.85}
                       >
-                        <AppIcon name="check" size={11} color="#15803d" />
-                        <Text style={styles.settleActionBtnText}>{isLent ? 'Got paid' : 'Paid back'}</Text>
+                        <AppIcon name="check" size={11} color={theme.success} />
+                        <Text style={[styles.settleActionBtnText, { color: theme.success }]}>{isLent ? 'Got paid' : 'Paid back'}</Text>
                       </TouchableOpacity>
                     )}
 
@@ -692,7 +692,7 @@ export const DebtsScreen = React.memo(function DebtsScreen({
                       activeOpacity={0.7}
                       accessibilityLabel={`Delete ${debt.personName}`}
                     >
-                      <AppIcon name="trash" size={11} color="#ef4444" />
+                      <AppIcon name="trash" size={11} color={theme.danger} />
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -717,7 +717,7 @@ export const DebtsScreen = React.memo(function DebtsScreen({
                           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                           accessibilityLabel="Remove this payment"
                         >
-                          <AppIcon name="close" size={11} color="#ef4444" />
+                          <AppIcon name="close" size={11} color={theme.danger} />
                         </TouchableOpacity>
                       </View>
                     ))}
@@ -785,7 +785,7 @@ export const DebtsScreen = React.memo(function DebtsScreen({
                     style={[
                       styles.typeSwitchBtn,
                       debtForm.type === 'lent'
-                        ? { backgroundColor: '#10b981', borderColor: '#10b981' }
+                        ? { backgroundColor: theme.success, borderColor: theme.success }
                         : { backgroundColor: theme.surfaceAlt || '#f1f5f9', borderColor: theme.borderSoft || theme.border },
                     ]}
                     activeOpacity={0.8}
@@ -805,7 +805,7 @@ export const DebtsScreen = React.memo(function DebtsScreen({
                     style={[
                       styles.typeSwitchBtn,
                       debtForm.type === 'borrowed'
-                        ? { backgroundColor: '#ef4444', borderColor: '#ef4444' }
+                        ? { backgroundColor: theme.danger, borderColor: theme.danger }
                         : { backgroundColor: theme.surfaceAlt || '#f1f5f9', borderColor: theme.borderSoft || theme.border },
                     ]}
                     activeOpacity={0.8}

@@ -123,7 +123,7 @@ export const BudgetsScreen = React.memo(function BudgetsScreen({
   }, []);
 
   const themeList: Array<{ id: 'light' | 'midnight' | 'emerald' | 'oled'; label: string; previewBg: string; heroColor: string; textColor: string }> = [
-    { id: 'light', label: 'Purple Light', previewBg: '#f8fafc', heroColor: '#6d28d9', textColor: '#0f172a' },
+    { id: 'light', label: 'Purple Light', previewBg: '#f8fafc', heroColor: theme.primary, textColor: '#0f172a' },
     { id: 'midnight', label: 'Midnight', previewBg: '#0f172a', heroColor: '#1e293b', textColor: '#f8fafc' },
     { id: 'emerald', label: 'Emerald', previewBg: '#041411', heroColor: '#065f46', textColor: '#ecfdf5' },
     { id: 'oled', label: 'OLED Black', previewBg: '#000000', heroColor: '#18181b', textColor: '#fafafa' },
@@ -183,7 +183,7 @@ export const BudgetsScreen = React.memo(function BudgetsScreen({
                 styles.heroTrackFill,
                 {
                   width: `${budgetUsagePercent}%`,
-                  backgroundColor: budgetUsagePercent > 90 ? '#ef4444' : budgetUsagePercent > 70 ? '#f59e0b' : '#a78bfa',
+                  backgroundColor: budgetUsagePercent > 90 ? theme.danger : budgetUsagePercent > 70 ? theme.warning : '#a78bfa',
                 },
               ]}
             />
@@ -248,7 +248,7 @@ export const BudgetsScreen = React.memo(function BudgetsScreen({
           {/* App Lock */}
           <TouchableOpacity style={styles.menuRow} onPress={() => setActiveSheet('security')} activeOpacity={0.7}>
             <View style={[styles.menuIconWrap, { backgroundColor: '#ede9fe' }]}>
-              <AppIcon name="lock" size={17} color="#7c3aed" />
+              <AppIcon name="lock" size={17} color={theme.primary} />
             </View>
             <View style={styles.menuTextCol}>
               <Text style={[styles.menuRowTitle, { color: theme.text }]}>App Lock</Text>
@@ -256,7 +256,7 @@ export const BudgetsScreen = React.memo(function BudgetsScreen({
                 {!pinEnabled ? 'Not set' : state.pinNeedsUpdate ? 'Weak PIN, change it' : biometricEnabled ? 'PIN & biometrics' : 'PIN'}
               </Text>
             </View>
-            <Text style={pinEnabled ? styles.greenOnText : [styles.greenOnText, { color: theme.muted }]}>
+            <Text style={pinEnabled ? styles.greenOnText : [styles.greenOnText, { color: theme.success }, { color: theme.muted }]}>
               {pinEnabled ? 'On ›' : 'Off ›'}
             </Text>
           </TouchableOpacity>
@@ -266,7 +266,7 @@ export const BudgetsScreen = React.memo(function BudgetsScreen({
           {/* Monthly Budget */}
           <TouchableOpacity style={styles.menuRow} onPress={() => setActiveSheet('budgets')} activeOpacity={0.7}>
             <View style={[styles.menuIconWrap, { backgroundColor: '#ede9fe' }]}>
-              <AppIcon name="wallet" size={17} color="#7c3aed" />
+              <AppIcon name="wallet" size={17} color={theme.primary} />
             </View>
             <View style={styles.menuTextCol}>
               <Text style={[styles.menuRowTitle, { color: theme.text }]}>Category Budgets</Text>
@@ -282,7 +282,7 @@ export const BudgetsScreen = React.memo(function BudgetsScreen({
           {/* Appearance */}
           <TouchableOpacity style={styles.menuRow} onPress={() => setActiveSheet('appearance')} activeOpacity={0.7}>
             <View style={[styles.menuIconWrap, { backgroundColor: '#ede9fe' }]}>
-              <AppIcon name="sliders" size={17} color="#7c3aed" />
+              <AppIcon name="sliders" size={17} color={theme.primary} />
             </View>
             <View style={styles.menuTextCol}>
               <Text style={[styles.menuRowTitle, { color: theme.text }]}>Themes & Appearance</Text>
@@ -300,7 +300,7 @@ export const BudgetsScreen = React.memo(function BudgetsScreen({
         <Text style={[styles.sectionHeading, { color: theme.text }]}>Account</Text>
         <View style={[styles.menuCard, { backgroundColor: theme.surface, borderColor: theme.border, padding: 14, gap: 14 }]}>
           <TouchableOpacity style={styles.accountProfileRow} onPress={onOpenAuth} activeOpacity={0.7}>
-            <View style={styles.accountAvatarCircle}>
+            <View style={[styles.accountAvatarCircle, { backgroundColor: theme.primary }]}>
               <AppIcon name="user" size={22} color="#ffffff" />
             </View>
 
@@ -329,11 +329,11 @@ export const BudgetsScreen = React.memo(function BudgetsScreen({
               styles.signOutBtn,
               localOnly || !user || user.isAnonymous
                 ? { borderColor: theme.primary, backgroundColor: theme.primary }
-                : { borderColor: '#ef4444' },
+                : { borderColor: theme.danger },
             ]}
             activeOpacity={0.8}
           >
-            <Text style={[styles.signOutBtnText, (localOnly || !user || user.isAnonymous) && { color: '#ffffff' }]}>
+            <Text style={[styles.signOutBtnText, { color: theme.danger }, (localOnly || !user || user.isAnonymous) && { color: '#ffffff' }]}>
               {localOnly || !user || user.isAnonymous ? 'Sign In' : 'Sign Out'}
             </Text>
           </TouchableOpacity>
@@ -349,7 +349,7 @@ export const BudgetsScreen = React.memo(function BudgetsScreen({
           {/* Backup & Restore */}
           <TouchableOpacity style={styles.menuRow} onPress={() => setActiveSheet('backup')} activeOpacity={0.7}>
             <View style={[styles.menuIconWrap, { backgroundColor: '#ede9fe' }]}>
-              <AppIcon name="cloud" size={17} color="#7c3aed" />
+              <AppIcon name="cloud" size={17} color={theme.primary} />
             </View>
             <View style={styles.menuTextCol}>
               <Text style={[styles.menuRowTitle, { color: theme.text }]}>Backup & Restore</Text>
@@ -363,7 +363,7 @@ export const BudgetsScreen = React.memo(function BudgetsScreen({
           {/* Quick Export Data */}
           <TouchableOpacity style={styles.menuRow} onPress={buildBackup} activeOpacity={0.7}>
             <View style={[styles.menuIconWrap, { backgroundColor: '#ede9fe' }]}>
-              <AppIcon name="download" size={17} color="#7c3aed" />
+              <AppIcon name="download" size={17} color={theme.primary} />
             </View>
             <View style={styles.menuTextCol}>
               <Text style={[styles.menuRowTitle, { color: theme.text }]}>Quick Export</Text>
@@ -386,7 +386,7 @@ export const BudgetsScreen = React.memo(function BudgetsScreen({
             activeOpacity={0.7}
           >
             <View style={[styles.menuIconWrap, { backgroundColor: '#ede9fe' }]}>
-              <AppIcon name="shield-check" size={17} color="#7c3aed" />
+              <AppIcon name="shield-check" size={17} color={theme.primary} />
             </View>
             <View style={styles.menuTextCol}>
               <Text style={[styles.menuRowTitle, { color: theme.text }]}>Help & Security Info</Text>
@@ -472,7 +472,7 @@ export const BudgetsScreen = React.memo(function BudgetsScreen({
         <View style={[styles.menuCard, { backgroundColor: theme.surfaceAlt, borderColor: theme.border }]}>
           <View style={styles.menuRow}>
             <View style={[styles.menuIconWrap, { backgroundColor: '#ede9fe' }]}>
-              <AppIcon name="lock" size={17} color="#7c3aed" />
+              <AppIcon name="lock" size={17} color={theme.primary} />
             </View>
             <View style={styles.menuTextCol}>
               <Text style={[styles.menuRowTitle, { color: theme.text }]}>App Lock (PIN Protection)</Text>
@@ -481,7 +481,7 @@ export const BudgetsScreen = React.memo(function BudgetsScreen({
             <Switch
               value={pinEnabled}
               onValueChange={val => setPinSetupMode(val ? 'create' : 'disable')}
-              trackColor={{ false: '#e2e8f0', true: '#7c3aed' }}
+              trackColor={{ false: '#e2e8f0', true: theme.primary }}
               thumbColor="#ffffff"
               accessibilityLabel="App lock"
             />
@@ -497,7 +497,7 @@ export const BudgetsScreen = React.memo(function BudgetsScreen({
               ) : null}
               <TouchableOpacity style={styles.menuRow} onPress={() => setPinSetupMode('change')} activeOpacity={0.7} accessibilityRole="button">
                 <View style={[styles.menuIconWrap, { backgroundColor: '#ede9fe' }]}>
-                  <AppIcon name="lock" size={17} color="#7c3aed" />
+                  <AppIcon name="lock" size={17} color={theme.primary} />
                 </View>
                 <View style={styles.menuTextCol}>
                   <Text style={[styles.menuRowTitle, { color: theme.text }]}>Change PIN</Text>
@@ -512,7 +512,7 @@ export const BudgetsScreen = React.memo(function BudgetsScreen({
 
           <View style={styles.menuRow}>
             <View style={[styles.menuIconWrap, { backgroundColor: '#ede9fe' }]}>
-              <AppIcon name="shield-check" size={17} color="#7c3aed" />
+              <AppIcon name="shield-check" size={17} color={theme.primary} />
             </View>
             <View style={styles.menuTextCol}>
               <Text style={[styles.menuRowTitle, { color: theme.text }]}>Fingerprint / Biometric ID</Text>
@@ -524,15 +524,15 @@ export const BudgetsScreen = React.memo(function BudgetsScreen({
               value={pinEnabled && biometricEnabled}
               disabled={!pinEnabled}
               onValueChange={val => patch({ biometricEnabled: val })}
-              trackColor={{ false: '#e2e8f0', true: '#7c3aed' }}
+              trackColor={{ false: '#e2e8f0', true: theme.primary }}
               thumbColor="#ffffff"
             />
           </View>
         </View>
 
         <View style={[styles.securityFooterBanner, { backgroundColor: '#ede9fe', marginTop: 14 }]}>
-          <AppIcon name="shield-check" size={20} color="#7c3aed" />
-          <Text style={styles.securityFooterText}>
+          <AppIcon name="shield-check" size={20} color={theme.primary} />
+          <Text style={[styles.securityFooterText, { color: theme.primary }]}>
             App Lock keeps others out of the app on this phone. Your PIN is never included in backups or synced.
           </Text>
         </View>
@@ -564,7 +564,7 @@ export const BudgetsScreen = React.memo(function BudgetsScreen({
                   styles.themeCardBox,
                   {
                     backgroundColor: t.previewBg,
-                    borderColor: isSelected ? '#7c3aed' : '#e2e8f0',
+                    borderColor: isSelected ? theme.primary : '#e2e8f0',
                     borderWidth: isSelected ? 2.5 : 1,
                   },
                 ]}
@@ -578,7 +578,7 @@ export const BudgetsScreen = React.memo(function BudgetsScreen({
                 <View style={styles.themeCardFooter}>
                   <Text style={[styles.themeLabelText, { color: t.textColor }]}>{t.label}</Text>
                   {isSelected && (
-                    <View style={styles.themeSelectedCircle}>
+                    <View style={[styles.themeSelectedCircle, { backgroundColor: theme.primary }]}>
                       <AppIcon name="check" size={11} color="#ffffff" />
                     </View>
                   )}
@@ -597,7 +597,7 @@ export const BudgetsScreen = React.memo(function BudgetsScreen({
             <Switch
               value={Boolean(state.compactMode)}
               onValueChange={val => patch({ compactMode: val })}
-              trackColor={{ false: '#e2e8f0', true: '#7c3aed' }}
+              trackColor={{ false: '#e2e8f0', true: theme.primary }}
               thumbColor="#ffffff"
             />
           </View>
@@ -653,7 +653,7 @@ export const BudgetsScreen = React.memo(function BudgetsScreen({
               placeholderTextColor={theme.muted}
               multiline
             />
-            <TouchableOpacity onPress={importBackup} style={[styles.backupBtn, { backgroundColor: '#059669' }]} activeOpacity={0.85}>
+            <TouchableOpacity onPress={importBackup} style={[styles.backupBtn, { backgroundColor: theme.success }]} activeOpacity={0.85}>
               <AppIcon name="upload" size={15} color="#ffffff" />
               <Text style={styles.backupBtnText}>Restore From JSON</Text>
             </TouchableOpacity>
