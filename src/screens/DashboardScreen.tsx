@@ -23,7 +23,7 @@ import { useHisabAction } from '../navigation/HisabAppContext';
 import { LedgerSummary, monthSummary, netOf } from '../utils/ledger';
 import { fromPaise, toPaise } from '../utils/money';
 import { MonthSwitcher } from '../components/MonthSwitcher';
-import { formatRecordDate, localDateISO } from '../utils/date';
+import { formatMonthLabel, formatRecordDate, localDateISO } from '../utils/date';
 import { useSheetBottomPadding } from '../components/useSheetBottomPadding';
 import { shareMonthReport } from '../services/shareMonthReport';
 import { WellthTodayCard } from '../components/WellthTodayCard';
@@ -417,45 +417,109 @@ export const DashboardScreen = React.memo(function DashboardScreen({
 
   return (
     <View style={styles.screenContainer}>
-      <MonthSwitcher month={currentMonth} onShift={shiftMonth} onSelect={month => setMonth?.(month)} />
+      {/* 1. WELLTH BALANCE CARD: the month at a glance */}
+      <View style={[styles.wHero, { backgroundColor: theme.hero, borderColor: theme.heroBorder }]}>
+        {/* soft decorative circles, like a bank card */}
+        <View pointerEvents="none" style={[styles.wOrb, { width: 220, height: 220, top: -90, right: -70, backgroundColor: theme.primary, opacity: 0.35 }]} />
+        <View pointerEvents="none" style={[styles.wOrb, { width: 140, height: 140, top: 40, right: -60, backgroundColor: '#ffffff', opacity: 0.05 }]} />
+        <View style={styles.wHeroTop}>
+          <View style={styles.wBrandRow}>
+            <View style={styles.wBrandDot} />
+            <Text style={styles.wBrandText}>WELLTH · MONEY</Text>
+          </View>
+          <View style={styles.wMonthPill}>
+            <TouchableOpacity onPress={() => shiftMonth(-1)} hitSlop={10} accessibilityLabel="Previous month">
+              <AppIcon name="chevron-left" size={14} color="#ffffff" />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setMonth?.(localDateISO().slice(0, 7))} accessibilityLabel="Go to this month">
+              <Text style={styles.wMonthText}>{formatMonthLabel(currentMonth)}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => shiftMonth(1)} hitSlop={10} accessibilityLabel="Next month">
+              <AppIcon name="chevron-right" size={14} color="#ffffff" />
+            </TouchableOpacity>
+          </View>
+        </View>
 
-      {/* 1. TOP QUICK ACTION STATEMENT / REPORT BAR */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.topActionScrollContent}
-        style={styles.topActionScroll}
-        keyboardShouldPersistTaps="always"
-      >
+        <Text style={styles.wLabel}>Available this month</Text>
+        <Text
+          style={[styles.wAmount, moneyAvailableThisCycle < 0 && { color: '#FFB4B6' }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+        >
+          {money(moneyAvailableThisCycle, state.currency)}
+        </Text>
+        <Text style={styles.wSub} numberOfLines={1}>
+          Carried in {money(previousMonthCarryover, state.currency)} · Balance {money(exactCurrentBalance, state.currency)}
+        </Text>
+
+        <View style={styles.wStats}>
+          {([
+            { label: 'Income', value: monthIncome, icon: 'arrow-up', tint: '#6EE7B7', onPress: () => (onOpenTab ? onOpenTab('salary') : onSelectCategory?.('Income')) },
+            { label: 'Spent', value: monthTotalExpenses, icon: 'arrow-down', tint: '#FDA4AF', onPress: () => (onSelectCategory ? onSelectCategory('all') : onOpenTab?.('hisab')) },
+            { label: 'Invested', value: monthInvested, icon: 'invest', tint: '#A5B4FC', onPress: () => onOpenTab?.('invest') },
+          ] as { label: string; value: number; icon: IconName; tint: string; onPress: () => void }[]).map(stat => (
+            <TouchableOpacity key={stat.label} style={styles.wStat} onPress={stat.onPress} activeOpacity={0.75}>
+              <View style={[styles.wStatIcon, { backgroundColor: 'rgba(255,255,255,0.12)' }]}>
+                <AppIcon name={stat.icon} size={13} color={stat.tint} />
+              </View>
+              <Text style={styles.wStatLabel}>{stat.label}</Text>
+              <Text style={styles.wStatValue} numberOfLines={1} adjustsFontSizeToFit>
+                {money(stat.value, state.currency)}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {(() => {
+          const budget = Object.values(state.budgets || {}).reduce((sum, v) => sum + (Number(v) || 0), 0);
+          if (!(budget > 0)) return null;
+          const used = monthDailyExpenses / budget;
+          const over = used > 1;
+          return (
+            <TouchableOpacity style={styles.wBudget} onPress={() => onOpenTab?.('budgets')} activeOpacity={0.8}>
+              <View style={styles.wBudgetRow}>
+                <Text style={styles.wBudgetLabel}>Monthly budget</Text>
+                <Text style={[styles.wBudgetValue, over && { color: '#FFB4B6' }]}>
+                  {money(monthDailyExpenses, state.currency)} of {money(budget, state.currency)}
+                </Text>
+              </View>
+              <View style={styles.wBudgetTrack}>
+                <View
+                  style={[
+                    styles.wBudgetFill,
+                    { width: `${Math.min(100, Math.round(used * 100))}%`, backgroundColor: over ? '#FF8A8E' : used > 0.8 ? '#F5B544' : '#6EE7B7' },
+                  ]}
+                />
+              </View>
+            </TouchableOpacity>
+          );
+        })()}
+      </View>
+
+      {/* 2. SHORTCUTS */}
+      <View style={[styles.wActions, { backgroundColor: theme.surface, borderColor: theme.borderSoft }]}>
         {([
-          { label: 'Scan & pay', icon: 'scan', primary: true, onPress: () => setPhonePeModalOpen(true) },
-          { label: pdfBusy ? 'Making PDF…' : 'PDF statement', icon: 'document', onPress: handlePrintPdfStatement },
-          { label: 'Export CSV', icon: 'download', onPress: handleExportCsv },
+          { label: 'Scan & pay', icon: 'scan', onPress: () => setPhonePeModalOpen(true), strong: true },
+          { label: 'Add entry', icon: 'plus', onPress: () => onAddTransaction?.() },
+          { label: pdfBusy ? 'Making…' : 'Statement', icon: 'document', onPress: handlePrintPdfStatement },
+          { label: 'Export', icon: 'share', onPress: handleExportCsv },
+          { label: 'Udhar', icon: 'debts', onPress: () => onOpenTab?.('debts') },
           { label: 'Merchants', icon: 'building', onPress: () => setActiveReportModal('merchant') },
-          { label: 'Yearly report', icon: 'calendar', onPress: () => setActiveReportModal('yearly') },
-          { label: 'Import bank CSV', icon: 'upload', onPress: () => setActiveReportModal('bank_csv') },
-        ] as { label: string; icon: IconName; primary?: boolean; onPress: () => void }[]).map(action => (
-          <TouchableOpacity
-            key={action.label}
-            onPress={action.onPress}
-            style={[
-              styles.actionChip,
-              action.primary
-                ? { backgroundColor: theme.primary, borderColor: theme.primary }
-                : { backgroundColor: theme.surface, borderColor: theme.border },
-            ]}
-            activeOpacity={0.8}
-          >
-            <AppIcon name={action.icon} size={15} color={action.primary ? theme.primaryText : theme.primary} />
-            <Text style={[styles.actionChipText, { color: action.primary ? theme.primaryText : theme.text }]}>
+          { label: 'Yearly', icon: 'calendar', onPress: () => setActiveReportModal('yearly') },
+          { label: 'Import', icon: 'circle-arrow-down', onPress: () => setActiveReportModal('bank_csv') },
+        ] as { label: string; icon: IconName; onPress: () => void; strong?: boolean }[]).map(action => (
+          <TouchableOpacity key={action.label} style={styles.wAction} onPress={action.onPress} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={action.label}>
+            <View style={[styles.wActionIcon, { backgroundColor: action.strong ? theme.primary : theme.primarySoft }]}>
+              <AppIcon name={action.icon} size={20} color={action.strong ? theme.primaryText : theme.primary} />
+            </View>
+            <Text style={[styles.wActionText, { color: theme.text }]} numberOfLines={1}>
               {action.label}
             </Text>
           </TouchableOpacity>
         ))}
-      </ScrollView>
+      </View>
 
-      {/* Today across both apps */}
-      {/* The screen spaces its cards with gap, so no extra margin here. */}
+      {/* 3. Today across both apps */}
       <WellthTodayCard mode="hisab" style={{ marginBottom: 0 }} />
 
       {/* 2. ✨ AI SMART QUICK ENTRY CARD */}
@@ -579,74 +643,6 @@ export const DashboardScreen = React.memo(function DashboardScreen({
             </TouchableOpacity>
           ))}
         </ScrollView>
-      </View>
-
-      {/* 3. 4 MAIN FINANCIAL KPI CARDS (2x2 Grid) */}
-      <View style={styles.kpiGridContainer}>
-        {([
-          {
-            label: 'Money available',
-            value: money(moneyAvailableThisCycle, state.currency),
-            detail: `In ${money(monthIncome, state.currency)} · Prev ${money(previousMonthCarryover, state.currency)}`,
-            icon: 'salary',
-            color: theme.success,
-            soft: theme.successSoft,
-            valueColor: moneyAvailableThisCycle < 0 ? theme.danger : theme.text,
-            onPress: () => (onOpenTab ? onOpenTab('salary') : onSelectCategory?.('Income')),
-          },
-          {
-            label: 'Total expenses',
-            value: money(monthTotalExpenses, state.currency),
-            detail: `Daily ${money(monthDailyExpenses, state.currency)} · EMI ${money(monthEmisPaid, state.currency)}`,
-            icon: 'arrow-down',
-            color: theme.danger,
-            soft: theme.dangerSoft,
-            valueColor: theme.text,
-            onPress: () => (onSelectCategory ? onSelectCategory('all') : onOpenTab?.('hisab')),
-          },
-          {
-            label: 'Total invested',
-            value: money(totalInvestedAmount, state.currency),
-            detail: `${money(monthInvested, state.currency)} this month`,
-            icon: 'invest',
-            color: theme.primary,
-            soft: theme.primarySoft,
-            valueColor: theme.text,
-            onPress: () => onOpenTab?.('invest'),
-          },
-          {
-            label: 'Exact balance',
-            value: money(exactCurrentBalance, state.currency),
-            detail: 'After paid EMI deductions',
-            icon: 'hisab',
-            color: theme.accent,
-            soft: theme.accentSoft,
-            valueColor: exactCurrentBalance < 0 ? theme.danger : theme.text,
-            onPress: () => (onSelectCategory ? onSelectCategory('all') : onOpenTab?.('hisab')),
-          },
-        ] as { label: string; value: string; detail: string; icon: IconName; color: string; soft: string; valueColor: string; onPress: () => void }[]).map(kpi => (
-          <TouchableOpacity
-            key={kpi.label}
-            activeOpacity={0.75}
-            onPress={kpi.onPress}
-            style={[styles.kpiCard, { backgroundColor: theme.surface, borderColor: theme.border }]}
-          >
-            <View style={styles.kpiHeaderRow}>
-              <View style={[styles.kpiIconBadge, { backgroundColor: kpi.soft }]}>
-                <AppIcon name={kpi.icon} size={15} color={kpi.color} />
-              </View>
-              <Text style={[styles.kpiLabelText, { color: theme.muted }]} numberOfLines={1}>
-                {kpi.label}
-              </Text>
-            </View>
-            <Text style={[styles.kpiMainValue, { color: kpi.valueColor }]} numberOfLines={1} adjustsFontSizeToFit>
-              {kpi.value}
-            </Text>
-            <Text style={[styles.kpiSubDetail, { color: theme.subtle }]} numberOfLines={1}>
-              {kpi.detail}
-            </Text>
-          </TouchableOpacity>
-        ))}
       </View>
 
       {/* 4. MONTHLY CASH FLOW BREAKDOWN (BAR CHART) */}
@@ -1595,6 +1591,71 @@ const styles = StyleSheet.create({
     gap: 16,
     paddingBottom: 24,
   },
+  /* Wellth balance card */
+  wHero: {
+    borderRadius: 24,
+    borderWidth: 1,
+    padding: 18,
+    paddingBottom: 16,
+    overflow: 'hidden',
+  },
+  wOrb: { position: 'absolute', borderRadius: 999 },
+  wHeroTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  wBrandRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  wBrandDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#6EE7B7' },
+  wBrandText: { color: 'rgba(255,255,255,0.8)', fontSize: 11, fontWeight: '800', letterSpacing: 1.2 },
+  wMonthPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  wMonthText: { color: '#ffffff', fontSize: 13, fontWeight: '700' },
+  wLabel: { color: 'rgba(255,255,255,0.75)', fontSize: 13, fontWeight: '600' },
+  wAmount: { color: '#ffffff', fontSize: 36, fontWeight: '800', letterSpacing: -1, marginTop: 2, fontVariant: ['tabular-nums'] },
+  wSub: { color: 'rgba(255,255,255,0.65)', fontSize: 12, fontWeight: '500', marginTop: 2 },
+  wStats: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 16,
+  },
+  wStat: {
+    flex: 1,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+  },
+  wStatIcon: { width: 24, height: 24, borderRadius: 8, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
+  wStatLabel: { color: 'rgba(255,255,255,0.7)', fontSize: 11, fontWeight: '600' },
+  wStatValue: { color: '#ffffff', fontSize: 15, fontWeight: '800', marginTop: 1, fontVariant: ['tabular-nums'] },
+  wBudget: { marginTop: 14 },
+  wBudgetRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
+  wBudgetLabel: { color: 'rgba(255,255,255,0.75)', fontSize: 12, fontWeight: '600' },
+  wBudgetValue: { color: '#ffffff', fontSize: 12, fontWeight: '700' },
+  wBudgetTrack: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.14)', overflow: 'hidden' },
+  wBudgetFill: { height: 6, borderRadius: 3 },
+  /* Shortcuts grid */
+  wActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    borderRadius: 20,
+    borderWidth: 1,
+    paddingVertical: 14,
+    paddingHorizontal: 6,
+    rowGap: 14,
+  },
+  wAction: { width: '25%', alignItems: 'center', gap: 7 },
+  wActionIcon: { width: 50, height: 50, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  wActionText: { fontSize: 12, fontWeight: '600' },
   /* 1. TOP ACTION BAR */
   topActionScroll: {
     marginHorizontal: -16,
