@@ -33,6 +33,6 @@ export const ACTIVE_ENV = {
   GOOGLE_IOS_CLIENT_ID: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || '',
   GOOGLE_ANDROID_CLIENT_ID: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID || androidGoogleClientId,
   GOOGLE_IOS_REVERSED_CLIENT_ID: process.env.EXPO_PUBLIC_GOOGLE_IOS_REVERSED_CLIENT_ID || '',
-  GEMINI_MODEL: process.env.EXPO_PUBLIC_GEMINI_MODEL || 'gemini-flash-latest',
+  GEMINI_MODEL: process.env.EXPO_PUBLIC_GEMINI_MODEL || '',
   ENV_NAME: process.env.NODE_ENV || 'production',
 };

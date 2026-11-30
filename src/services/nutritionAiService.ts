@@ -150,6 +150,13 @@ function resultFromItems(name: string, items: MealItem[], extra: Partial<FoodAna
 
 const titleCase = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+function mealTitleFrom(query: string, items: MealItem[]): string {
+  const clean = query.replace(/\s+/g, ' ').trim();
+  if (clean.length <= 75) return titleCase(clean);
+  if (items.length <= 3) return items.map(i => i.name).join(', ').slice(0, 100);
+  return `${items.slice(0, 3).map(i => i.name).join(', ')} + ${items.length - 3} more`;
+}
+
 /**
  * Offline nutrition from the built-in Indian food table: reads typed meals in English, Hindi or
  * Bengali ("2 roti, dal ar macher jhol"). Returns null when no known food is in the text, rather
@@ -160,7 +167,7 @@ export function analyzeFoodFromName(inputQuery: string): FoodAnalysisResult | nu
   const parsed = parseMeal(query);
   if (!parsed.items.length) return null;
   const complete = !parsed.unmatched.length && !parsed.unknownWords.length;
-  return resultFromItems(titleCase(query), parsed.items, {
+  return resultFromItems(mealTitleFrom(query, parsed.items), parsed.items, {
     confidenceScore: complete ? 92 : 70,
     healthNote: complete
       ? undefined
@@ -235,6 +242,7 @@ const RESPONSE_SCHEMA = {
 };
 
 const num = (v: unknown) => Math.max(0, Number(v) || 0);
+const round1 = (v: number) => Math.round(v * 10) / 10;
 
 /**
  * Turns the AI's item list into meal items. Items matched to the food table take their nutrition
@@ -250,14 +258,15 @@ export function itemsFromAi(rawItems: unknown): MealItem[] {
     if (!name || !(grams > 0)) continue;
     const entry = foodById(typeof raw.key === 'string' ? raw.key : null);
     const amount = String(raw.amount || '').trim() || `${Math.round(grams)} g`;
-    const label = /\d/.test(amount) && !/\bg\b|ml/.test(amount) ? `${amount} (${Math.round(grams)} g)` : amount;
+    const hasGramOrMl = /\d\s*(?:g|kg|ml|l)\b|\bg\b|\bml\b/i.test(amount);
+    const label = /\d/.test(amount) && !hasGramOrMl ? `${amount} (${Math.round(grams)} g)` : amount;
     if (entry) {
       out.push({ foodId: entry.id, name, amount: label, grams: Math.round(grams), ...nutritionFor(entry, grams) });
       continue;
     }
-    const protein = num(raw.protein);
-    const carbs = num(raw.carbs);
-    const fats = num(raw.fats);
+    const protein = round1(num(raw.protein));
+    const carbs = round1(num(raw.carbs));
+    const fats = round1(num(raw.fats));
     const fromMacros = protein * 4 + carbs * 4 + fats * 9;
     let calories = num(raw.calories);
     // Calories that disagree with the macros by more than 25% are replaced by the macro total.
@@ -268,13 +277,15 @@ export function itemsFromAi(rawItems: unknown): MealItem[] {
 }
 
 type AiCall = { model: string; thinking: number; timeoutMs: number };
-// Photos get a short thinking budget on the stronger model: counting pieces and judging portions
-// is where accuracy is won. Typed food only needs the foods and amounts read, so the fast lite
-// model answers first. Every call has a time limit, so a slow answer never keeps the user waiting.
-// Model names come from the shared list (auto-updating -latest aliases first; Google retires fixed
-// versions). Photos: the strong model may think briefly; typed food uses the fast model first.
-const PHOTO_MODELS: AiCall[] = GEMINI_SMART_MODELS.slice(0, 3).map((model, i) => ({ model, thinking: i === 0 ? 512 : 0, timeoutMs: i === 0 ? 25000 : 15000 }));
-const TEXT_MODELS: AiCall[] = GEMINI_FAST_MODELS.slice(0, 3).map(model => ({ model, thinking: 0, timeoutMs: 9000 }));
+// Photos get a short thinking budget on the primary model for portion counting; fallback models
+// answer immediately. Every model in the shared list is kept so a 503/404/timeout on one never
+// blocks working models behind it.
+const PHOTO_MODELS: AiCall[] = GEMINI_SMART_MODELS.map((model, i) => ({
+  model,
+  thinking: i === 0 ? 512 : 0,
+  timeoutMs: i === 0 ? 15000 : 12000,
+}));
+const TEXT_MODELS: AiCall[] = GEMINI_FAST_MODELS.map(model => ({ model, thinking: 0, timeoutMs: 8000 }));
 
 /** Why the AI could not answer, for a message the person can act on. */
 export type AiFailure = 'signin' | 'busy' | 'timeout' | 'unavailable';
@@ -310,29 +321,35 @@ export function aiFailureMessage(kind: AiFailure = lastFailure): string {
 }
 
 async function askFoodAi(parts: Record<string, unknown>[], calls: AiCall[], apiKey: string | null) {
-  const request = (model: string, thinking: number, timeoutMs: number, full: boolean) =>
-    geminiGenerateContent(model, {
-      contents: [{ parts }],
-      generationConfig: full
-        ? { responseMimeType: 'application/json', responseSchema: RESPONSE_SCHEMA, temperature: 0.1, thinkingConfig: { thinkingBudget: thinking } }
-        : { responseMimeType: 'application/json', temperature: 0.1 },
-    }, apiKey || undefined, timeoutMs);
+  const request = (model: string, thinking: number, timeoutMs: number, mode: 'schema+think' | 'schema' | 'plain') => {
+    const generationConfig: Record<string, unknown> = { responseMimeType: 'application/json', temperature: 0.1 };
+    if (mode !== 'plain') generationConfig.responseSchema = RESPONSE_SCHEMA;
+    if (mode === 'schema+think') generationConfig.thinkingConfig = { thinkingBudget: thinking };
+    return geminiGenerateContent(model, { contents: [{ parts }], generationConfig }, apiKey || undefined, timeoutMs);
+  };
   lastFailure = 'unavailable';
   for (const { model, thinking, timeoutMs } of calls) {
     try {
-      let response = await request(model, thinking, timeoutMs, true);
-      // A newer model may reject the answer schema or the thinking setting: ask again plainly; the
-      // prompt still describes the JSON shape.
-      if (!response.ok && response.status === 400) response = await request(model, thinking, timeoutMs, false);
+      // Only 2.5 models support thinkingBudget: 0; -latest lite models reject thinkingConfig with 400.
+      const useThinking = thinking > 0 || model.startsWith('gemini-2.5-');
+      let response = await request(model, thinking, timeoutMs, useThinking ? 'schema+think' : 'schema');
+      if (!response.ok && response.status === 400 && useThinking) {
+        response = await request(model, thinking, timeoutMs, 'schema');
+      }
+      if (!response.ok && response.status === 400) {
+        response = await request(model, thinking, timeoutMs, 'plain');
+      }
       if (!response.ok) {
         lastFailure = failureFrom(response.status);
         // Signed out or rate-limited: other models will not help.
         if (lastFailure === 'signin' || lastFailure === 'busy') return null;
         continue;
       }
-      const rawText = response.ok
-        ? (response.data?.candidates?.[0]?.content?.parts || []).map((p: { text?: string }) => p.text || '').join('')
-        : null;
+      const partsOut = (response.data?.candidates?.[0]?.content?.parts || []) as { thought?: boolean; text?: string }[];
+      const rawText = (
+        partsOut.filter(p => typeof p?.text === 'string' && !p.thought).map(p => p.text).join('') ||
+        partsOut.map(p => p.text || '').join('')
+      ).trim();
       if (!rawText) continue;
       const parsed = extractJson(rawText) as Record<string, any>;
       if (parsed?.isFood === false) throw new NotFoodError(String(parsed.seen || 'something else'));
@@ -347,8 +364,12 @@ async function askFoodAi(parts: Record<string, unknown>[], calls: AiCall[], apiK
   return null;
 }
 
-const confidenceOf = (parsed: { confidence?: unknown }, fallback = 75) =>
-  Math.min(100, Math.max(0, Math.round(Number(parsed?.confidence) || fallback)));
+const confidenceOf = (parsed: { confidence?: unknown }, fallback = 75) => {
+  const raw = Number(parsed?.confidence);
+  if (!Number.isFinite(raw) || raw <= 0) return fallback;
+  const pct = raw <= 1 ? raw * 100 : raw;
+  return Math.min(100, Math.max(0, Math.round(pct)));
+};
 
 const FOOD_PHOTO_PROMPT =
   'You are an expert Indian sports nutritionist. Look at this photo a user took to log what they ate.\n' +
@@ -404,10 +425,12 @@ export function analyzePresetMeal(preset: PresetFoodMeal): FoodAnalysisResult {
 }
 
 const FOOD_TEXT_PROMPT =
-  'You are an expert Indian sports nutritionist. The user typed what they ate. If the text does not describe food or drink ' +
-  '(objects, people, random words), reply {"isFood": false, "seen": "<what it is, 2-5 words>"}.\n' +
+  'You are an expert Indian sports nutritionist. The user typed what they ate in natural casual text (possibly with typos, shorthand like "chikn", "pnr", "ruti", or many items in one message). ' +
+  'If the text does not describe food or drink (objects, people, random words), reply {"isFood": false, "seen": "<what it is, 2-5 words>"}.\n' +
   LANGUAGE_GUIDE + '\n' +
-  'Use the amounts the user stated (pieces, katori, plate, grams, ml); when none is given use the usual serving.\n' +
+  'Use the amounts and units the user stated (pieces, katori, plate, thali, small/large/mini, grams, ml); when none is given use the usual serving. ' +
+  'Respect weight vs volume carefully: e.g. "sattu 50gm with water" or "oats 50g with water" means 50 g of the dry powder/oats mixed in water (use sattu_powder / oats, NOT 50 ml of diluted drink). ' +
+  'For thalis or combos (e.g. "chikn thali large"), scale portions appropriately for the size (small ~0.7x, large ~1.3x). List every food and drink item separately.\n' +
   ITEM_RULES + '\n' + RESULT_SHAPE + '\n\nFOOD TABLE (key=name [usual serving]):\n' + FOOD_CATALOGUE;
 
 /**
@@ -418,7 +441,7 @@ const FOOD_TEXT_PROMPT =
  * nothing could be read.
  */
 export async function analyzeFoodFromText(inputQuery: string): Promise<FoodAnalysisResult> {
-  const query = inputQuery.trim().slice(0, 300);
+  const query = inputQuery.trim().slice(0, 1000);
   const local = parseMeal(query);
   const complete = local.items.length > 0 && !local.unmatched.length && !local.unknownWords.length;
   if (complete) return analyzeFoodFromName(query)!;
@@ -431,7 +454,7 @@ export async function analyzeFoodFromText(inputQuery: string): Promise<FoodAnaly
     const answer = await askFoodAi([{ text: `${FOOD_TEXT_PROMPT}${known}\n\nThe user typed: ${JSON.stringify(query)}` }], TEXT_MODELS, apiKey);
     if (answer) {
       const { parsed, items } = answer;
-      return resultFromItems(String(parsed.name || titleCase(query)), items, {
+      return resultFromItems(String(parsed.name || mealTitleFrom(query, items)), items, {
         confidenceScore: confidenceOf(parsed),
         healthNote: parsed.healthNote ? String(parsed.healthNote) : undefined,
       });
@@ -439,6 +462,9 @@ export async function analyzeFoodFromText(inputQuery: string): Promise<FoodAnaly
   }
   const partial = analyzeFoodFromName(query);
   if (partial) return partial;
+  if (query && (apiKey || isAiProxyAvailable()) && (lastFailure === 'signin' || lastFailure === 'busy' || lastFailure === 'timeout')) {
+    throw new FoodScanUnavailableError(aiFailureMessage());
+  }
   throw new FoodScanUnavailableError(
     "Couldn't recognise that as food. Try names like \"2 roti, dal and curd\", \"bhaat, dal, macher jhol\" or \"200 g chicken with rice\"."
   );
@@ -456,7 +482,7 @@ const FOOD_CORRECTION_PROMPT =
  * description of the meal. The photo (imageUri) of the original estimate is kept.
  */
 export async function refineFoodAnalysis(current: FoodAnalysisResult, correction: string): Promise<FoodAnalysisResult> {
-  const note = correction.trim().slice(0, 300);
+  const note = correction.trim().slice(0, 500);
   if (!note) return current;
   const apiKey = await getActiveGeminiApiKey();
   if (apiKey || isAiProxyAvailable()) {

@@ -12,7 +12,7 @@ export function isAiProxyAvailable(): boolean {
   return Boolean(PROXY_URL && user && !user.isAnonymous);
 }
 
-/** Calls the proxy with the user's Firebase ID token; status 0 means the proxy could not be used. */
+/** Calls the proxy with the user's Firebase ID token; status 0 means the proxy could not be used or timed out. */
 async function proxyFetch(path: string, init: RequestInit): Promise<AiResult> {
   if (!isAiProxyAvailable()) return { ok: false, status: 0, data: null };
   try {
@@ -23,7 +23,8 @@ async function proxyFetch(path: string, init: RequestInit): Promise<AiResult> {
       headers: { ...(init.headers as Record<string, string>), Authorization: `Bearer ${idToken}` },
     });
     return { ok: res.ok, status: res.status, data: await res.json().catch(() => null) };
-  } catch {
+  } catch (err: any) {
+    if (err?.name === 'AbortError') return { ok: false, status: 0, data: null };
     return { ok: false, status: 503, data: null };
   }
 }
@@ -39,30 +40,41 @@ export async function geminiGenerateContent(
   timeoutMs?: number,
 ): Promise<AiResult> {
   if (!timeoutMs) return geminiRequest(model, body, userKey);
-  // A slow answer is dropped (status 0) so the caller can fall back instead of keeping the user waiting.
+  // Abort slow requests cleanly so timed-out uploads do not linger on mobile networks.
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<AiResult>(resolve => {
-    timer = setTimeout(() => resolve({ ok: false, status: 0, data: null }), timeoutMs);
+    timer = setTimeout(() => {
+      controller?.abort();
+      resolve({ ok: false, status: 0, data: null });
+    }, timeoutMs);
   });
   try {
-    return await Promise.race([geminiRequest(model, body, userKey), timeout]);
+    return await Promise.race([geminiRequest(model, body, userKey, controller?.signal), timeout]);
   } finally {
     if (timer) clearTimeout(timer);
   }
 }
 
-async function geminiRequest(model: string, body: Record<string, unknown>, userKey?: string): Promise<AiResult> {
+async function geminiRequest(
+  model: string,
+  body: Record<string, unknown>,
+  userKey?: string,
+  signal?: AbortSignal,
+): Promise<AiResult> {
   const path = `/v1beta/models/${model}:generateContent`;
-  const init = { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  const init: RequestInit = { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal };
   if (userKey) {
     try {
       const res = await fetch(`https://generativelanguage.googleapis.com${path}`, {
         method: 'POST',
-        headers: { ...init.headers, 'x-goog-api-key': userKey },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': userKey },
         body: init.body,
+        signal,
       });
       return { ok: res.ok, status: res.status, data: res.ok ? await res.json().catch(() => null) : null };
-    } catch {
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return { ok: false, status: 0, data: null };
       return { ok: false, status: 503, data: null };
     }
   }

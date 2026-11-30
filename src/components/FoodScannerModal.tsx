@@ -55,17 +55,17 @@ const MACRO_KEYS: MacroKey[] = ['calories', 'protein', 'carbs', 'fats'];
 const MEAL_TYPES: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 const MEAL_EMOJI: Record<MealType, string> = { breakfast: '🍳', lunch: '🥗', dinner: '🥩', snack: '🍎' };
 const QUICK_TEXT_MEALS = [
+  'sattu 50gm with water',
+  'chicken thali large',
   '1 plate bhaat, dal, macher jhol',
   '4 luchi & alur dom',
   '2 roti, dal and sabzi',
-  'muri & chanachur',
-  '6 phuchka',
   '200g chicken breast & rice',
   '4 boiled eggs & 2 toast',
   '1 scoop whey & 1 banana',
   '200g paneer & 2 roti',
   '1 bowl oats with milk',
-  '1 cup curd with fruit',
+  'muri & chanachur',
   '1 plate chicken biryani',
 ];
 
@@ -261,13 +261,18 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
     setScanFromText(false);
     setIsScanning(true);
     setCapturedPhotoUri(uri);
+    let context: ReturnType<typeof ImageManipulator.manipulate> | null = null;
+    let rendered: Awaited<ReturnType<ReturnType<typeof ImageManipulator.manipulate>['renderAsync']>> | null = null;
     try {
       // ~1024 px is enough detail to count rotis and tell dishes apart, and still uploads quickly.
-      const context = ImageManipulator.manipulate(uri);
-      context.resize({ width: 1024, height: null });
-      const rendered = await context.renderAsync();
+      context = ImageManipulator.manipulate(uri);
+      context.resize({ width: 1024 });
+      rendered = await context.renderAsync();
       const small = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.8, base64: true });
-      const res = await analyzeFoodFromImage(uri, small.base64 || '');
+      if (!small.base64) throw new Error('empty-image');
+      const photoUriToUse = small.uri || uri;
+      if (scanId === scanIdRef.current) setCapturedPhotoUri(photoUriToUse);
+      const res = await analyzeFoodFromImage(photoUriToUse, small.base64);
       if (scanId !== scanIdRef.current) return;
       setSource('ai_vision');
       showResult(res);
@@ -289,6 +294,8 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
         Alert.alert('Scan failed', 'Could not read this photo. Try again, or type what you ate instead.');
       }
     } finally {
+      try { rendered?.release?.(); } catch {}
+      try { context?.release?.(); } catch {}
       if (scanId === scanIdRef.current) setIsScanning(false);
     }
   };
@@ -303,11 +310,12 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
 
   // Analyze from text query
   const handleAnalyzeText = async (textToAnalyze?: string) => {
-    const query = textToAnalyze || inputText;
-    if (!query.trim()) {
+    const query = (textToAnalyze ?? inputText).trim();
+    if (!query) {
       Alert.alert('Enter Food Name', 'Please type the name of the meal (e.g. 200g chicken and rice)');
       return;
     }
+    Keyboard.dismiss();
     const scanId = ++scanIdRef.current;
     setCapturedPhotoUri(null);
     setScanFromText(true);
@@ -320,7 +328,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
     } catch (e) {
       if (scanId !== scanIdRef.current) return;
       if (e instanceof NotFoodError) {
-        Alert.alert('Not food', `"${query.trim()}" doesn't look like food or drink. Type what you ate, like "2 roti and dal".`);
+        Alert.alert('Not food', `"${query}" doesn't look like food or drink. Type what you ate, like "2 roti and dal".`);
       } else {
         Alert.alert(
           'Not recognised',
@@ -338,6 +346,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
 
   // Skip the AI: open an empty result the user fills in by hand
   const handleManualEntry = () => {
+    Keyboard.dismiss();
     setCapturedPhotoUri(null);
     setSource('manual');
     showResult({
@@ -355,7 +364,15 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
     if (!analysisResult || !note) return;
     Keyboard.dismiss();
     const scanId = ++scanIdRef.current;
-    // Start from what is on screen now, including anything already changed by hand.
+    // Start from what is on screen now, including anything already changed by hand or scaled.
+    const scaledItems = analysisResult.items?.map(item => ({
+      ...item,
+      grams: Math.round(item.grams * portionMultiplier),
+      calories: Math.round(item.calories * portionMultiplier),
+      protein: Math.round(item.protein * portionMultiplier * 10) / 10,
+      carbs: Math.round(item.carbs * portionMultiplier * 10) / 10,
+      fats: Math.round(item.fats * portionMultiplier * 10) / 10,
+    }));
     const current: FoodAnalysisResult = {
       ...analysisResult,
       name: editableName.trim() || analysisResult.name,
@@ -364,12 +381,14 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
       protein: Math.round(baseMacros.protein * portionMultiplier),
       carbs: Math.round(baseMacros.carbs * portionMultiplier),
       fats: Math.round(baseMacros.fats * portionMultiplier),
+      items: scaledItems,
     };
     setScanFromText(true);
     setIsScanning(true);
     try {
       const res = await refineFoodAnalysis(current, note);
       if (scanId !== scanIdRef.current) return;
+      if (source === 'preset' || source === 'manual') setSource('ai_text');
       showResult(res);
       scrollRef.current?.scrollTo({ y: 0, animated: true });
     } catch (e) {
@@ -609,15 +628,21 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
                   <View style={styles.inputRow}>
                     <TextInput
                       style={styles.textInput}
-                      placeholder="e.g. 2 roti, dal ar macher jhol · দুটো রুটি আর ডাল"
+                      placeholder="e.g. sattu 50gm with water, chikn thali large, 2 roti & dal"
                       placeholderTextColor={theme.subtle}
                       value={inputText}
                       onChangeText={setInputText}
-                      onSubmitEditing={() => handleAnalyzeText()}
-                      returnKeyType="done"
+                      multiline
+                      textAlignVertical="top"
+                      maxLength={1000}
                     />
                     {inputText.length > 0 && (
-                      <TouchableOpacity onPress={() => setInputText('')} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityLabel="Clear">
+                      <TouchableOpacity
+                        style={styles.clearInputBtn}
+                        onPress={() => setInputText('')}
+                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                        accessibilityLabel="Clear"
+                      >
                         <AppIcon name="close" size={13} color={theme.subtle} />
                       </TouchableOpacity>
                     )}
@@ -643,6 +668,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
                       key={chip}
                       style={styles.chip}
                       activeOpacity={0.8}
+                      disabled={isScanning}
                       onPress={() => {
                         setInputText(chip);
                         handleAnalyzeText(chip);
@@ -691,7 +717,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
                     onChangeText={setEditableName}
                     placeholder="e.g. Roti, dal and sabzi"
                     placeholderTextColor={theme.subtle}
-                    maxLength={80}
+                    maxLength={120}
                   />
                   <Text style={[styles.fieldLabel, { marginTop: 12 }]}>Portion</Text>
                   <TextInput
@@ -700,7 +726,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
                     onChangeText={setEditablePortion}
                     placeholder="e.g. 1 plate (~350 g)"
                     placeholderTextColor={theme.subtle}
-                    maxLength={80}
+                    maxLength={120}
                   />
                   {analysisResult.healthNote ? <Text style={styles.healthNoteText}>{analysisResult.healthNote}</Text> : null}
                 </View>
@@ -771,7 +797,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
                     placeholder="e.g. 3 roti not 2, no rice, add 1 katori dal"
                     placeholderTextColor={theme.subtle}
                     multiline
-                    maxLength={300}
+                    maxLength={500}
                   />
                   <TouchableOpacity
                     style={[styles.correctionBtn, !correctionText.trim() && { opacity: 0.45 }]}
@@ -1153,7 +1179,7 @@ const makeStyles = (t: AppTheme) => {
     },
     inputRow: {
       flexDirection: 'row',
-      alignItems: 'center',
+      alignItems: 'flex-start',
       backgroundColor: fieldBg,
       borderRadius: 14,
       paddingHorizontal: 14,
@@ -1163,7 +1189,14 @@ const makeStyles = (t: AppTheme) => {
       flex: 1,
       color: t.text,
       fontSize: 15,
-      paddingVertical: 13,
+      lineHeight: 21,
+      paddingVertical: 12,
+      minHeight: 74,
+      maxHeight: 150,
+    },
+    clearInputBtn: {
+      paddingTop: 14,
+      paddingLeft: 8,
     },
     analyzeBtn: {
       flexDirection: 'row',

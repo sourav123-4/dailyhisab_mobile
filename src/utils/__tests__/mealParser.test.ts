@@ -90,6 +90,57 @@ describe('parseMeal', () => {
     const t = mealTotals(parseMeal('2 roti, dal').items);
     expect(t.calories).toBe(211 + 156);
   });
+
+  it('handles egg omelette, whole eggs, and trailing periods cleanly', () => {
+    expect(read('2 egg omelette')).toEqual([['omelette', 120]]);
+    const whole = parseMeal('3 whole eggs');
+    expect(whole.items.map(i => [i.foodId, i.grams])).toEqual([['egg', 150]]);
+    expect(whole.unknownWords).toEqual([]);
+    expect(read('chicken breast 200g.')).toEqual([['chicken_breast', 200]]);
+  });
+
+  it('handles sattu 50gm with water as 50 g powder and 1 glass sattu as drink', () => {
+    const dry = parseMeal('sattu 50gm with water');
+    expect(dry.unmatched).toEqual([]);
+    expect(dry.unknownWords).toEqual([]);
+    expect(dry.items).toHaveLength(1);
+    expect(dry.items[0]).toMatchObject({ foodId: 'sattu_powder', grams: 50, amount: '50 g', calories: 195 });
+
+    const drink = parseMeal('1 glass sattu');
+    expect(drink.items).toHaveLength(1);
+    expect(drink.items[0]).toMatchObject({ foodId: 'sattu', grams: 250, amount: '1 glass (250 ml)' });
+
+    const waterOnly = parseMeal('2 glass water');
+    expect(waterOnly.items).toHaveLength(1);
+    expect(waterOnly.items[0]).toMatchObject({ foodId: 'water', grams: 500, calories: 0 });
+  });
+
+  it('handles chikn thali large, bare thali, butter roti, and multi-item human logs', () => {
+    const thali = parseMeal('chikn thali large');
+    expect(thali.unmatched).toEqual([]);
+    expect(thali.unknownWords).toEqual([]);
+    expect(thali.items).toHaveLength(1);
+    expect(thali.items[0]).toMatchObject({ foodId: 'chicken_thali', grams: 845 });
+    expect(thali.items[0].amount).toContain('large');
+
+    const vegThali = parseMeal('1 large thali');
+    expect(vegThali.items).toHaveLength(1);
+    expect(vegThali.items[0]).toMatchObject({ foodId: 'veg_thali', grams: 780 });
+
+    expect(read('2 butter roti')).toEqual([['butter_roti', 90]]);
+    expect(read('1 and half roti')).toEqual([['roti', 60]]);
+
+    const dayLog = parseMeal('sattu 50gm with water, 4 boiled eggs, 1 chikn thali large, 2 butter roti & 1 banana');
+    expect(dayLog.unmatched).toEqual([]);
+    expect(dayLog.unknownWords).toEqual([]);
+    expect(dayLog.items.map(i => [i.foodId, i.grams])).toEqual([
+      ['sattu_powder', 50],
+      ['egg', 200],
+      ['chicken_thali', 845],
+      ['butter_roti', 90],
+      ['banana', 120],
+    ]);
+  });
 });
 
 describe('itemsFromAi', () => {
@@ -97,11 +148,13 @@ describe('itemsFromAi', () => {
     const items = itemsFromAi([
       { key: 'roti', name: 'Roti', amount: '3 rotis', grams: 120, calories: 999, protein: 0, carbs: 0, fats: 0 },
       { key: null, name: 'Quinoa', amount: '1 bowl', grams: 185, calories: 900, protein: 8, carbs: 39, fats: 3.5 },
+      { key: null, name: 'Chicken', amount: '200g', grams: 200, calories: 330, protein: 62, carbs: 0, fats: 7.2 },
       { key: 'not_a_key', name: 'Mystery', grams: 0, calories: 100, protein: 1, carbs: 1, fats: 1 },
     ]);
-    expect(items).toHaveLength(2);
+    expect(items).toHaveLength(3);
     expect(items[0]).toMatchObject({ foodId: 'roti', grams: 120, calories: 317 });
     expect(items[1].calories).toBe(Math.round(8 * 4 + 39 * 4 + 3.5 * 9));
+    expect(items[2].amount).toBe('200g');
   });
 });
 
@@ -115,10 +168,44 @@ describe('analyzeFoodFromName', () => {
 
 describe('extractJson', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { extractJson } = require('../../services/nutritionAiService');
+  const { extractJson, analyzeFoodFromImage, analyzeFoodFromText } = require('../../services/nutritionAiService');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const aiProxy = require('../../services/aiProxy');
+
   it('reads plain, fenced and wrapped JSON', () => {
     expect(extractJson('{"a":1}')).toEqual({ a: 1 });
     expect(extractJson('```json\n{"a":2}\n```')).toEqual({ a: 2 });
     expect(extractJson('Here you go: {"a":3} hope it helps')).toEqual({ a: 3 });
+  });
+
+  it('falls back after 503/400, skips thought parts, and normalizes 0..1 confidence', async () => {
+    aiProxy.isAiProxyAvailable = () => true;
+    aiProxy.geminiGenerateContent
+      .mockResolvedValueOnce({ ok: false, status: 503, data: null })
+      .mockResolvedValueOnce({ ok: false, status: 400, data: null })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        data: {
+          candidates: [{
+            content: {
+              parts: [
+                { thought: true, text: 'Let me think {not json}' },
+                { text: JSON.stringify({ isFood: true, name: 'Quinoa Bowl', confidence: 0.92, items: [{ key: null, name: 'Quinoa', amount: '200g', grams: 200, calories: 240, protein: 9, carbs: 42, fats: 4 }] }) },
+              ],
+            },
+          }],
+        },
+      });
+    const res = await analyzeFoodFromImage('file:///meal.jpg', 'abc123');
+    expect(res.name).toBe('Quinoa Bowl');
+    expect(res.confidenceScore).toBe(92);
+    expect(res.items?.[0].amount).toBe('200g');
+  });
+
+  it('reports sign-in error on typed food when AI rejects auth', async () => {
+    aiProxy.isAiProxyAvailable = () => true;
+    aiProxy.geminiGenerateContent.mockResolvedValueOnce({ ok: false, status: 401, data: null });
+    await expect(analyzeFoodFromText('quinoa protein bowl')).rejects.toThrow(/sign-in/i);
   });
 });

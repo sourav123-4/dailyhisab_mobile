@@ -43,13 +43,21 @@ export async function scanEquipmentPhoto(base64Jpeg: string): Promise<EquipmentS
   const data = base64Jpeg.replace(/^data:image\/\w+;base64,/, '');
   for (const model of GEMINI_SMART_MODELS) {
     try {
-      const res = await geminiGenerateContent(model, {
-        contents: [{ parts: [{ text: PROMPT }, { inlineData: { mimeType: 'image/jpeg', data } }] }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.1, thinkingConfig: { thinkingBudget: 0 } },
-      }, apiKey);
-      const text = res.ok ? res.data?.candidates?.[0]?.content?.parts?.[0]?.text : null;
+      const request = (withThinking: boolean) =>
+        geminiGenerateContent(model, {
+          contents: [{ parts: [{ text: PROMPT }, { inlineData: { mimeType: 'image/jpeg', data } }] }],
+          generationConfig: withThinking
+            ? { responseMimeType: 'application/json', temperature: 0.1, thinkingConfig: { thinkingBudget: 0 } }
+            : { responseMimeType: 'application/json', temperature: 0.1 },
+        }, apiKey, 15000);
+      const useThinking = model.startsWith('gemini-2.5-');
+      let res = await request(useThinking);
+      if (!res.ok && res.status === 400 && useThinking) res = await request(false);
+      const parts = (res.ok ? res.data?.candidates?.[0]?.content?.parts : null) || [];
+      const text = parts.filter((p: any) => typeof p?.text === 'string' && !p.thought).map((p: any) => p.text).join('').trim();
       if (!text) continue;
-      const parsed = JSON.parse(text);
+      const clean = text.replace(/```(?:json)?/gi, '').trim();
+      const parsed = JSON.parse(clean);
       const items: { name: string; category: string }[] = Array.isArray(parsed.items) ? parsed.items : [];
       const gear = [...new Set(items.map(i => String(i.category)).filter((c): c is GearId => GEAR_IDS.includes(c as GearId)))];
       return {

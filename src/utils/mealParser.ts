@@ -1,4 +1,4 @@
-import { FoodEntry, INDIAN_FOODS, ServingUnit, gramsFor, nutritionFor } from '../data/indianFoods';
+import { FoodEntry, INDIAN_FOODS, ServingUnit, foodById, gramsFor, nutritionFor } from '../data/indianFoods';
 
 /** One food in a meal, with its amount and nutrition. */
 export interface MealItem {
@@ -26,6 +26,10 @@ export interface ParsedMeal {
 const BENGALI_DIGITS = '০১২৩৪৫৬৭৮৯';
 const DEVANAGARI_DIGITS = '०१२३४५६७८९';
 
+const HALF_PAIR_WORDS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+};
+
 export function normalizeFoodText(text: string): string {
   return text
     .normalize('NFC')
@@ -36,6 +40,11 @@ export function normalizeFoodText(text: string): string {
     .replace(/¼/g, ' 0.25 ')
     .replace(/¾/g, ' 0.75 ')
     .replace(/[“”"'`’!?()[\]{}:।॥]/g, ' ')
+    .replace(/\.(?=\s|$)/g, ' ')
+    .replace(/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:and|&|\+)\s+(?:a\s+)?half\b/g, (_m, n) => {
+      const base = /^\d+$/.test(n) ? Number(n) : HALF_PAIR_WORDS[n];
+      return `${base}.5`;
+    })
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -66,11 +75,12 @@ const NUMBER_WORDS: Record<string, number> = {
 type Unit = ServingUnit | 'g' | 'kg' | 'ml' | 'l';
 
 const UNIT_WORDS: Record<string, Unit> = {
-  g: 'g', gm: 'g', gms: 'g', gram: 'g', grams: 'g', gr: 'g', grm: 'g', 'গ্রাম': 'g', 'ग्राम': 'g',
+  g: 'g', gm: 'g', gms: 'g', gram: 'g', grams: 'g', gr: 'g', grm: 'g', grms: 'g', 'গ্রাম': 'g', 'ग्राम': 'g',
   kg: 'kg', kilo: 'kg', kgs: 'kg',
   ml: 'ml', mls: 'ml', 'মিলি': 'ml', 'एमएल': 'ml',
   l: 'l', litre: 'l', liter: 'l', litres: 'l', liters: 'l', ltr: 'l', 'লিটার': 'l', 'लीटर': 'l',
-  piece: 'piece', pieces: 'piece', pc: 'piece', pcs: 'piece', nos: 'piece', ta: 'piece', ti: 'piece', to: 'piece', te: 'piece',
+  piece: 'piece', pieces: 'piece', pc: 'piece', pcs: 'piece', nos: 'piece', bar: 'piece', bars: 'piece', cube: 'piece', cubes: 'piece',
+  ta: 'piece', ti: 'piece', to: 'piece', te: 'piece',
   khana: 'piece', khan: 'piece', tukro: 'piece', tukra: 'piece', tukda: 'piece', 'টা': 'piece', 'টি': 'piece', 'টো': 'piece',
   'টে': 'piece', 'খানা': 'piece', 'পিস': 'piece', 'টুকরো': 'piece', 'पीस': 'piece', 'टुकड़ा': 'piece', 'टुकड़े': 'piece',
   bowl: 'bowl', bowls: 'bowl', bati: 'bowl', baati: 'bowl', bowlful: 'bowl', 'বাটি': 'bowl', 'कटोरा': 'bowl', 'बाउल': 'bowl',
@@ -78,9 +88,9 @@ const UNIT_WORDS: Record<string, Unit> = {
   plate: 'plate', plates: 'plate', thala: 'plate', thali: 'plate', 'থালা': 'plate', 'প্লেট': 'plate', 'प्लेट': 'plate', 'थाली': 'plate',
   cup: 'cup', cups: 'cup', kap: 'cup', mug: 'cup', 'কাপ': 'cup', 'कप': 'cup',
   glass: 'glass', glasses: 'glass', gilas: 'glass', 'গ্লাস': 'glass', 'गिलास': 'glass',
-  tbsp: 'tbsp', tablespoon: 'tbsp', tablespoons: 'tbsp', spoon: 'tbsp', spoons: 'tbsp', chamach: 'tbsp', chammach: 'tbsp',
+  tbsp: 'tbsp', tbspn: 'tbsp', tablespoon: 'tbsp', tablespoons: 'tbsp', spoon: 'tbsp', spoons: 'tbsp', chamach: 'tbsp', chammach: 'tbsp',
   chamoch: 'tbsp', chamuch: 'tbsp', 'চামচ': 'tbsp', 'चम्मच': 'tbsp',
-  tsp: 'tsp', teaspoon: 'tsp', teaspoons: 'tsp',
+  tsp: 'tsp', tspn: 'tsp', teaspoon: 'tsp', teaspoons: 'tsp',
   slice: 'slice', slices: 'slice', 'স্লাইস': 'slice', 'स्लाइस': 'slice',
   scoop: 'scoop', scoops: 'scoop', 'স্কুপ': 'scoop',
   handful: 'handful', handfuls: 'handful', mutthi: 'handful', muthi: 'handful', 'মুঠো': 'handful', 'मुट्ठी': 'handful',
@@ -90,17 +100,20 @@ const UNIT_WORDS: Record<string, Unit> = {
 
 const SIZE_WORDS: Record<string, number> = {
   small: 0.7, chhota: 0.7, chota: 0.7, choto: 0.7, 'ছোট': 0.7, 'छोटा': 0.7, 'छोटी': 0.7, mini: 0.6,
-  big: 1.3, large: 1.3, bada: 1.3, bara: 1.3, boro: 1.3, 'বড়': 1.3, 'বড়ো': 1.3, 'बड़ा': 1.3, 'बड़ी': 1.3, full: 1, medium: 1,
+  big: 1.3, large: 1.3, bada: 1.3, bara: 1.3, boro: 1.3, 'বড়': 1.3, 'বড়ো': 1.3, 'बड़ा': 1.3, 'बड़ी': 1.3,
+  xl: 1.4, jumbo: 1.4, heavy: 1.3, full: 1, medium: 1,
 };
 
 /** Words that carry no food meaning, so leftovers are not reported as unknown. */
 const FILLER = new Set([
   'of', 'the', 'some', 'little', 'bit', 'more', 'extra', 'less', 'plain', 'home', 'homemade', 'made', 'cooked', 'fresh', 'hot',
-  'cold', 'spicy', 'masala', 'style', 'today', 'ate', 'had', 'eaten', 'i', 'my', 'for', 'in', 'at', 'on', 'lunch', 'dinner',
-  'breakfast', 'snack', 'snacks', 'meal', 'evening', 'morning', 'night', 'approx', 'about', 'around', 'x', 'nos', 'each',
+  'cold', 'spicy', 'masala', 'style', 'today', 'ate', 'had', 'eaten', 'took', 'drank', 'having', 'eating', 'i', 'my', 'for', 'in', 'at', 'on', 'lunch', 'dinner',
+  'whole', 'boiled', 'steamed', 'grilled', 'roasted', 'baked', 'poached', 'raw', 'dry', 'soaked', 'mashed', 'chopped', 'sliced',
+  'breakfast', 'brunch', 'afternoon', 'snack', 'snacks', 'meal', 'combo', 'evening', 'morning', 'night', 'post', 'pre', 'workout', 'gym',
+  'approx', 'roughly', 'almost', 'maybe', 'about', 'around', 'x', 'nos', 'each', 'along', 'also', 'just', 'only',
   'ka', 'ki', 'ke', 'ko', 'wala', 'wali', 'er', 'r', 'ar', 'aar', 'diye', 'sathe', 'shathe', 'songe', 'aur', 'and', 'with',
   'or', 'thoda', 'thodi', 'ektu', 'kom', 'beshi', 'jhol', 'curry', 'gravy', 'bhaja', 'sabzi', 'sabji', 'fry', 'piece', 'pieces',
-  'plus', 'also', 'then', 'only', 'just', 'full', 'medium', 'regular', 'normal', 'serving', 'servings', 'portion', 'quantity',
+  'plus', 'then', 'full', 'medium', 'regular', 'normal', 'serving', 'servings', 'portion', 'quantity',
   'khaoa', 'khelam', 'khailam', 'khaya', 'khaye', 'khana', 'khabar', 'diner', 'raater', 'dupurer', 'sokaler', 'nashta', 'tiffin',
   'dalna', 'ghonto', 'kosha', 'bhuna', 'tadka', 'tarka', 'chorchori', 'jhaal', 'jhal', 'shorshe', 'posto', 'bhapa', 'dom',
   'और', 'के', 'की', 'का', 'साथ', 'थोड़ा', 'सब्जी', 'करी', 'फ्राई', 'আর', 'এবং', 'ও', 'দিয়ে', 'সাথে', 'সঙ্গে', 'একটু', 'এর', 'র',
@@ -112,7 +125,7 @@ const GENERIC_AFTER_FOOD = new Set(['sabzi', 'sabji', 'subzi', 'tarkari', 'torka
 
 // Splits a meal into parts: commas, "and", "with", "aur", "ar", "diye", script equivalents.
 const SEPARATORS =
-  /\s*(?:,|;|\+|&|\n|\/(?!\d)|\band\b|\bwith\b|\baur\b|\bor\b|\bplus\b|\bar\b|\baar\b|\bebong\b|\bdiye\b|\bsathe\b|\bshathe\b|\bsonge\b|\bke saath\b|\bke sath\b|\bsaath\b|(?:^|\s)o(?=\s)|\s(?:और|के साथ|साथ|আর|এবং|ও|দিয়ে|সাথে|সঙ্গে)(?=\s|$))\s*/;
+  /\s*(?:,|;|\+|&|\n|\/(?!\d)|\balong with\b|\band\b|\bwith\b|\bn\b|\baur\b|\bor\b|\bplus\b|\bthen\b|\bar\b|\baar\b|\bebong\b|\bdiye\b|\bsathe\b|\bshathe\b|\bsonge\b|\bke saath\b|\bke sath\b|\bsaath\b|(?:^|\s)o(?=\s)|\s(?:और|के साथ|साथ|আর|এবং|ও|দিয়ে|সাথে|সঙ্গে)(?=\s|$))\s*/;
 
 // ---------- Food lookup ----------
 
@@ -154,31 +167,61 @@ function editDistance(a: string, b: string, max: number): number {
   return prev[b.length];
 }
 
+/** Common human shorthand & vowel-dropped typos for everyday Indian foods and sizes. */
+const SHORTHAND_WORDS: Record<string, string> = {
+  chikn: 'chicken', chkn: 'chicken', chiken: 'chicken', chikken: 'chicken', chckn: 'chicken',
+  panir: 'paneer', panner: 'paneer', paner: 'paneer', pnr: 'paneer',
+  partha: 'paratha', pratha: 'paratha', parotha: 'paratha', porotta: 'paratha',
+  biryni: 'biryani', bryni: 'biryani', omlete: 'omelette', omlt: 'omelette',
+  mutn: 'mutton', muttn: 'mutton', khchdi: 'khichdi', kchdi: 'khichdi',
+  bnana: 'banana', banna: 'banana', wtr: 'water', watr: 'water',
+  thli: 'thali', lrg: 'large', larg: 'large', med: 'medium', mdm: 'medium',
+  sml: 'small', smll: 'small', chwl: 'chawal',
+};
+
+const isSubsequence = (short: string, full: string) => {
+  let i = 0;
+  for (let j = 0; j < full.length && i < short.length; j += 1) {
+    if (short[i] === full[j]) i += 1;
+  }
+  return i === short.length;
+};
+
 /**
- * Corrects misspelt food words ("chiken" → "chicken", "panner" → "paneer", "chapatti" → "chapati"):
- * an unknown word of 4+ letters becomes the one food word within 1 edit (2 for 7+ letters) that
- * starts with the same letter. Ambiguous or distant words are left for the AI.
+ * Corrects misspelt food words ("chiken" → "chicken", "chikn" → "chicken", "panner" → "paneer"):
+ * matches explicit shorthand, or an unknown word of 4+ letters to the unique food word starting with
+ * the same letter within 1 edit (2 for 7+ letters, or 2-3 when all letters are a subsequence of the
+ * target word, catching vowel-dropped typing). Ambiguous or distant words are left for the AI.
  */
 export function correctSpelling(clean: string): { text: string; fixes: [string, string][] } {
   const fixes: [string, string][] = [];
-  const text = clean.replace(/[a-z]{4,}/g, word => {
+  const text = clean.replace(/[a-z]{3,}/g, word => {
+    if (word in SHORTHAND_WORDS) {
+      const fixed = SHORTHAND_WORDS[word];
+      fixes.push([word, fixed]);
+      return fixed;
+    }
+    if (word.length < 4) return word;
     if (KNOWN_WORDS.has(word) || KNOWN_WORDS.has(word.replace(/(?:es|s|er|r)$/, ''))) return word;
-    const max = word.length >= 7 ? 2 : 1;
+    const baseMax = word.length >= 7 ? 2 : 1;
     let best: string | null = null;
-    let bestD = max + 1;
+    let bestD = 99;
     let tie = false;
     for (const cand of FOOD_WORDS) {
       if (cand[0] !== word[0] || cand.length < 3) continue;
+      const max = isSubsequence(word, cand) ? Math.min(3, Math.max(baseMax, 2)) : baseMax;
       const d = editDistance(word, cand, max);
-      if (d < bestD) {
-        best = cand;
-        bestD = d;
-        tie = false;
-      } else if (d === bestD && d <= max && cand !== best) {
-        tie = true;
+      if (d <= max) {
+        if (d < bestD) {
+          best = cand;
+          bestD = d;
+          tie = false;
+        } else if (d === bestD && cand !== best) {
+          tie = true;
+        }
       }
     }
-    if (!best || bestD > max || tie) return word;
+    if (!best || tie) return word;
     fixes.push([word, best]);
     return best;
   });
@@ -277,14 +320,24 @@ const UNIT_LABEL: Record<Unit, [string, string]> = {
 
 const fmtCount = (n: number) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100));
 const isLiquid = (food: FoodEntry) => ['glass', 'cup'].includes(food.serving.unit) && food.per100.kcal < 120;
+const LIQUID_UNITS = new Set<Unit>(['glass', 'cup', 'ml', 'l']);
+const THALI_WORDS = new Set(['thali', 'থালি', 'थाली']);
 
 function describe(food: FoodEntry, qty: QtyHit | undefined, grams: number, size: number): string {
-  const g = `${Math.round(grams)} ${isLiquid(food) ? 'ml' : 'g'}`;
-  if (!qty) return size === 1 ? food.serving.label : `${size < 1 ? 'small' : 'large'} ${food.serving.label}`;
-  if (qty.unit === 'g' || qty.unit === 'ml' || qty.unit === 'kg' || qty.unit === 'l') return g;
+  const explicitWeight = qty?.unit === 'g' || qty?.unit === 'kg';
+  const explicitVolume = qty?.unit === 'ml' || qty?.unit === 'l';
+  const unitText = explicitWeight ? 'g' : explicitVolume ? 'ml' : isLiquid(food) ? 'ml' : 'g';
+  const g = `${Math.round(grams)} ${unitText}`;
+  const sizePrefix = size === 1 ? '' : `${size < 1 ? 'small' : 'large'} `;
+  if (!qty) {
+    if (size === 1) return food.serving.label;
+    const base = food.serving.label.replace(/^1\s+/, '').replace(/\s*\([^)]*\)$/, '');
+    return /^\d+\s*(?:g|ml)$/i.test(base) ? `${sizePrefix}serving (${g})` : `${sizePrefix}${base} (${g})`;
+  }
+  if (explicitWeight || explicitVolume) return g;
   const unit = qty.unit ?? 'piece';
   const [one, many] = UNIT_LABEL[unit];
-  return `${fmtCount(qty.count)} ${qty.count > 1 ? many : one} (${g})`;
+  return `${fmtCount(qty.count)} ${sizePrefix}${qty.count > 1 ? many : one} (${g})`;
 }
 
 /**
@@ -295,25 +348,35 @@ function describe(food: FoodEntry, qty: QtyHit | undefined, grams: number, size:
  */
 export function parseMeal(text: string): ParsedMeal {
   const clean = correctSpelling(normalizeFoodText(text)).text;
-  const items: MealItem[] = [];
+  const rawItems: (MealItem & { seg: string })[] = [];
   const unmatched: string[] = [];
   const unknownWords: string[] = [];
-  if (!clean) return { items, unmatched, unknownWords };
+  if (!clean) return { items: [], unmatched, unknownWords };
 
   for (const rawSeg of clean.split(SEPARATORS)) {
     const seg = (rawSeg || '').trim();
     if (!seg) continue;
     // "aloo gobi ki sabzi" is one dish: drop a generic dish word that follows another food.
-    const foods = findFoods(seg).filter((hit, i, all) => !(i > 0 && GENERIC_AFTER_FOOD.has(seg.slice(hit.start, hit.end).replace(/(?:es|s|er|r)$/, ''))));
+    let foods = findFoods(seg).filter((hit, i, all) => !(i > 0 && GENERIC_AFTER_FOOD.has(seg.slice(hit.start, hit.end).replace(/(?:es|s|er|r)$/, ''))));
+    // Bare "thali" with no other food in the segment means a standard Veg thali.
     if (!foods.length) {
-      if (/[a-zঀ-৿ऀ-ॿ]{2,}/.test(seg) && !seg.split(' ').every(w => FILLER.has(w) || w in NUMBER_WORDS || w in UNIT_WORDS || /^\d/.test(w))) {
+      const thaliMatch = seg.match(/(?:^|\s)(thali|থালি|थाली)(?=\s|$)/);
+      const vegThali = foodById('veg_thali');
+      if (thaliMatch && vegThali) {
+        const start = thaliMatch.index! + (thaliMatch[0].startsWith(' ') ? 1 : 0);
+        foods = [{ start, end: start + thaliMatch[1].length, food: vegThali }];
+      }
+    }
+    if (!foods.length) {
+      if (/[a-zঀ-৿ऀ-ॿ]{2,}/.test(seg) && !seg.split(' ').every(w => FILLER.has(w) || w in NUMBER_WORDS || w in UNIT_WORDS || w in SIZE_WORDS || /^\d/.test(w))) {
         unmatched.push(seg);
       }
       continue;
     }
     const qtys = findQuantities(seg, foods);
-    const sizeWord = seg.split(' ').find(w => w in SIZE_WORDS);
-    const size = sizeWord ? SIZE_WORDS[sizeWord] : 1;
+    const segWords = seg.split(' ');
+    const segSizeWord = segWords.find(w => w in SIZE_WORDS);
+    const segSize = segSizeWord ? SIZE_WORDS[segSizeWord] : 1;
 
     foods.forEach((hit, idx) => {
       const prevEnd = idx > 0 ? foods[idx - 1].end : 0;
@@ -323,24 +386,48 @@ export function parseMeal(text: string): ParsedMeal {
       if (!qty) qty = qtys.find(q => !q.used && q.start >= hit.end && q.start < nextStart);
       if (qty) qty.used = true;
 
+      // Liquid units on sattu ("1 glass sattu", "250ml sattu") mean sattu drink, whereas weight/scoop ("sattu 50gm") means powder.
+      let resolvedFood = hit.food;
+      if (resolvedFood.id === 'sattu_powder' && qty?.unit && LIQUID_UNITS.has(qty.unit)) {
+        resolvedFood = foodById('sattu') || resolvedFood;
+      }
+
+      const localSlice = `${seg.slice(prevEnd, hit.start)} ${seg.slice(hit.end, nextStart)}`.trim();
+      const localSizeWord = localSlice ? localSlice.split(/\s+/).find(w => w in SIZE_WORDS) : undefined;
+      const size = localSizeWord ? SIZE_WORDS[localSizeWord] : foods.length === 1 ? segSize : 1;
+
       let grams: number;
-      if (!qty) grams = hit.food.serving.grams * size;
+      if (!qty) grams = resolvedFood.serving.grams * size;
       else if (qty.unit === 'g' || qty.unit === 'ml') grams = qty.count;
       else if (qty.unit === 'kg' || qty.unit === 'l') grams = qty.count * 1000;
-      else grams = gramsFor(hit.food, qty.unit, qty.count) * size;
+      else grams = gramsFor(resolvedFood, qty.unit, qty.count) * size;
       grams = Math.min(Math.max(grams, 1), 3000);
 
-      items.push({ foodId: hit.food.id, name: hit.food.name, amount: describe(hit.food, qty, grams, size), grams: Math.round(grams), ...nutritionFor(hit.food, grams) });
+      rawItems.push({
+        seg,
+        foodId: resolvedFood.id,
+        name: resolvedFood.name,
+        amount: describe(resolvedFood, qty, grams, size),
+        grams: Math.round(grams),
+        ...nutritionFor(resolvedFood, grams),
+      });
     });
 
     // Words that are neither food, amount nor filler: a dish we may not know.
     let rest = seg;
     for (const f of foods) rest = rest.slice(0, f.start) + ' '.repeat(f.end - f.start) + rest.slice(f.end);
     for (const w of rest.split(' ')) {
-      if (w.length < 3 || FILLER.has(w) || w in NUMBER_WORDS || w in UNIT_WORDS || w in SIZE_WORDS || /^[\d.x×/]+/.test(w)) continue;
+      if (w.length < 3 || FILLER.has(w) || w in NUMBER_WORDS || w in UNIT_WORDS || w in SIZE_WORDS || THALI_WORDS.has(w) || /^[\d.x×/]+/.test(w)) continue;
       unknownWords.push(w);
     }
   }
+
+  // "sattu 50gm with water" or "1 scoop whey with water": omit redundant 0-kcal water when paired with other foods.
+  const hasNonWater = rawItems.some(i => i.foodId !== 'water');
+  const items: MealItem[] = rawItems
+    .filter(i => !(hasNonWater && i.foodId === 'water'))
+    .map(({ seg: _seg, ...item }) => item);
+
   return { items, unmatched, unknownWords };
 }
 

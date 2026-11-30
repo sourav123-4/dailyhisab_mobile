@@ -1,6 +1,6 @@
 import { deleteSecret, getSecret, setSecret } from './secureStorage';
 import { AIChatMessage, UserProfile } from '../types/fitness';
-import { GEMINI_SMART_MODELS } from '../config/aiModels';
+import { GEMINI_FAST_MODELS, GEMINI_SMART_MODELS } from '../config/aiModels';
 import { localDateISO } from '../utils/date';
 import { waterOn } from '../utils/water';
 import { geminiGenerateContent, groqChatViaProxy, isAiProxyAvailable } from './aiProxy';
@@ -154,16 +154,19 @@ function buildConversation(history: AIChatMessage[], prompt: string) {
 const CUT_SHORT_NOTE = '\n\n_(Answer was long and got cut short. Send "continue" for the rest.)_';
 
 async function askGemini(model: string, system: string, turns: { role: 'user' | 'model'; text: string }[], apiKey: string) {
-  const response = await geminiGenerateContent(model, {
-    systemInstruction: { parts: [{ text: system }] },
-    contents: turns.map(t => ({ role: t.role, parts: [{ text: t.text }] })),
-    generationConfig: {
-      temperature: 0.5,
-      // Thinking tokens count against this limit, so leave plenty of room for the visible answer.
-      maxOutputTokens: 4096,
-      thinkingConfig: { thinkingBudget: 1024 },
-    },
-  }, apiKey);
+  const send = (withThinking: boolean) =>
+    geminiGenerateContent(model, {
+      systemInstruction: { parts: [{ text: system }] },
+      contents: turns.map(t => ({ role: t.role, parts: [{ text: t.text }] })),
+      generationConfig: {
+        temperature: 0.5,
+        // Thinking tokens count against this limit, so leave plenty of room for the visible answer.
+        maxOutputTokens: 4096,
+        ...(withThinking ? { thinkingConfig: { thinkingBudget: 1024 } } : {}),
+      },
+    }, apiKey);
+  let response = await send(true);
+  if (!response.ok && response.status === 400) response = await send(false);
   if (!response.ok) return { ok: false as const, status: response.status };
   const candidate = response.data?.candidates?.[0];
   const text = (candidate?.content?.parts || [])
@@ -304,14 +307,12 @@ export async function analyzeFoodWithGemini(
   input: { textDescription?: string; base64Jpeg?: string }
 ): Promise<FoodNutritionAnalysis> {
   const apiKey = await getActiveGeminiApiKey();
-  const model = GEMINI_SMART_MODELS[0];
 
   // Send to Gemini (personal key or signed-in proxy); otherwise use heuristics below
   if (apiKey || isAiProxyAvailable()) {
-    try {
-      const parts: any[] = [
-        {
-          text: `You are an expert sports nutritionist. Analyze the following meal input and output ONLY a valid JSON object matching this schema:
+    const parts: any[] = [
+      {
+        text: `You are an expert sports nutritionist. Analyze the following meal input and output ONLY a valid JSON object matching this schema:
 {
   "foodNames": ["Item 1", "Item 2"],
   "estimatedCalories": number,
@@ -321,53 +322,63 @@ export async function analyzeFoodWithGemini(
   "confidenceNotes": "short 1-sentence note"
 }
 Ensure reasonable real-world macronutrient estimates. Do not include markdown ticks or additional commentary, only valid JSON.`,
+      },
+    ];
+
+    if (input.textDescription) {
+      parts.push({ text: `Meal Description: ${input.textDescription}` });
+    }
+
+    if (input.base64Jpeg) {
+      parts.push({
+        inlineData: {
+          mimeType: 'image/jpeg',
+          data: input.base64Jpeg,
         },
-      ];
+      });
+    }
 
-      if (input.textDescription) {
-        parts.push({ text: `Meal Description: ${input.textDescription}` });
+    const models = input.base64Jpeg ? GEMINI_SMART_MODELS : GEMINI_FAST_MODELS;
+    for (const model of models) {
+      try {
+        const res = await geminiGenerateContent(
+          model,
+          { contents: [{ parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } },
+          apiKey,
+          10000,
+        );
+        if (!res.ok) continue;
+        const partsOut = (res.data?.candidates?.[0]?.content?.parts || []) as { thought?: boolean; text?: string }[];
+        const rawText = (
+          partsOut.filter(p => typeof p?.text === 'string' && !p.thought).map(p => p.text).join('') ||
+          partsOut.map(p => p.text || '').join('')
+        )
+          .replace(/```(?:json)?/gi, '')
+          .trim();
+        if (!rawText) continue;
+        const a = rawText.indexOf('{');
+        const b = rawText.lastIndexOf('}');
+        const parsed = JSON.parse(a >= 0 && b > a ? rawText.slice(a, b + 1) : rawText);
+        return {
+          foodNames: parsed.foodNames || ['Analyzed Meal'],
+          estimatedCalories: Number(parsed.estimatedCalories) || 450,
+          proteinGrams: Number(parsed.proteinGrams) || 30,
+          carbsGrams: Number(parsed.carbsGrams) || 50,
+          fatGrams: Number(parsed.fatGrams) || 15,
+          confidenceNotes: parsed.confidenceNotes || 'Analyzed via TitanAI Vision',
+        };
+      } catch (e) {
+        console.warn(`Gemini food analysis error (${model}):`, e);
       }
-
-      if (input.base64Jpeg) {
-        parts.push({
-          inlineData: {
-            mimeType: 'image/jpeg',
-            data: input.base64Jpeg,
-          },
-        });
-      }
-
-      const res = await geminiGenerateContent(model, {
-        contents: [{ parts }],
-        generationConfig: { responseMimeType: 'application/json' },
-      }, apiKey);
-
-      if (res.ok) {
-        const json = res.data;
-        const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (rawText) {
-          const parsed = JSON.parse(rawText);
-          return {
-            foodNames: parsed.foodNames || ['Analyzed Meal'],
-            estimatedCalories: Number(parsed.estimatedCalories) || 450,
-            proteinGrams: Number(parsed.proteinGrams) || 30,
-            carbsGrams: Number(parsed.carbsGrams) || 50,
-            fatGrams: Number(parsed.fatGrams) || 15,
-            confidenceNotes: parsed.confidenceNotes || 'Analyzed via TitanAI Vision',
-          };
-        }
-      }
-    } catch (e) {
-      console.warn('Gemini food analysis error, falling back to heuristics:', e);
     }
   }
 
   // Heuristic analysis fallback
   const text = (input.textDescription || '').toLowerCase();
-  let cals = 480;
-  let p = 28;
-  let c = 55;
-  let f = 16;
+  let cals = 0;
+  let p = 0;
+  let c = 0;
+  let f = 0;
   const items: string[] = [];
 
   if (text.includes('egg')) {
@@ -408,6 +419,10 @@ Ensure reasonable real-world macronutrient estimates. Do not include markdown ti
 
   if (items.length === 0) {
     items.push(input.textDescription || 'Balanced Athlete Meal');
+    cals = 480;
+    p = 28;
+    c = 55;
+    f = 16;
   }
 
   return {

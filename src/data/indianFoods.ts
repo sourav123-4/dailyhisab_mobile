@@ -62,6 +62,7 @@ export const INDIAN_FOODS: FoodEntry[] = [
   food('panta_bhaat', 'Panta bhaat', ['panta bhaat', 'panta bhat', 'pantabhat', 'পান্তা ভাত'], [95, 2, 21, 0.3], ['plate', 300, '1 plate (300 g)'], RICE),
 
   food('roti', 'Roti / chapati', ['roti', 'chapati', 'chapatti', 'phulka', 'fulka', 'ruti', 'rooti', 'রুটি', 'रोटी', 'चपाती', 'फुलका'], [264, 8.5, 47, 4.5], ['piece', 40, '1 roti (40 g)']),
+  food('butter_roti', 'Butter / ghee roti', ['butter roti', 'ghee roti', 'butter chapati', 'ghee chapati', 'butter phulka', 'makhan roti', 'ঘি রুটি', 'बटर रोटी', 'घी रोटी'], [305, 8, 43, 11], ['piece', 45, '1 roti with butter/ghee (45 g)']),
   food('tandoori_roti', 'Tandoori roti', ['tandoori roti', 'तंदूरी रोटी'], [290, 9, 52, 4.5], ['piece', 50, '1 roti (50 g)']),
   food('naan', 'Naan', ['naan', 'nan', 'plain naan', 'नान'], [290, 9, 50, 6], ['piece', 90, '1 naan (90 g)']),
   food('butter_naan', 'Butter / garlic naan', ['butter naan', 'garlic naan', 'garlic butter naan'], [320, 8.5, 49, 10], ['piece', 95, '1 naan (95 g)']),
@@ -94,7 +95,8 @@ export const INDIAN_FOODS: FoodEntry[] = [
   food('sabudana_khichdi', 'Sabudana khichdi', ['sabudana', 'sabudana khichdi', 'sago khichdi', 'sabu dana', 'साबूदाना खिचड़ी'], [200, 2.5, 33, 6.5], ['bowl', 180, '1 bowl (180 g)'], CURRY),
   food('misal_pav', 'Misal pav', ['misal', 'misal pav', 'मिसल पाव'], [160, 6, 20, 6.5], ['plate', 350, '1 plate (350 g)']),
   food('litti', 'Litti (with chokha)', ['litti', 'litti chokha', 'litti chokha', 'baati', 'bati chokha', 'dal baati', 'लिट्टी', 'लिट्टी चोखा'], [280, 8, 40, 10], ['piece', 80, '1 litti (80 g)']),
-  food('sattu', 'Sattu drink', ['sattu', 'sattu drink', 'sattu sharbat', 'sattu ka sharbat', 'सत्तू'], [50, 2.8, 8.5, 0.6], ['glass', 250, '1 glass (250 ml)'], { cup: 200 }),
+  food('sattu', 'Sattu drink (sharbat)', ['sattu drink', 'sattu sharbat', 'sattu ka sharbat', 'sattu pani'], [50, 2.8, 8.5, 0.6], ['glass', 250, '1 glass (250 ml)'], { cup: 200 }),
+  food('sattu_powder', 'Sattu (roasted chana powder)', ['sattu', 'sattu powder', 'chana sattu', 'roasted chana powder', 'sattu flour', 'ছাতু', 'সাতু', 'सत्तू'], [390, 21, 63, 5.5], ['tbsp', 15, '1 tbsp (15 g)'], { scoop: 30, katori: 50, bowl: 60 }),
   food('bread_omelette', 'Bread omelette', ['bread omelette', 'bread omlet', 'bread amlet', 'bread egg', 'egg toast', 'french toast', 'anda bread'], [230, 10, 20, 12], ['piece', 150, '1 bread omelette (150 g)']),
   food('pitha', 'Pitha / patishapta', ['pitha', 'pithe', 'patishapta', 'puli pitha', 'bhapa pitha', 'পিঠে', 'পাটিসাপটা'], [250, 4.5, 40, 8], ['piece', 60, '1 pitha (60 g)']),
   food('nimki', 'Nimki / mathri', ['nimki', 'mathri', 'mathi', 'namak para', 'namakpara', 'নিমকি', 'मठरी'], [480, 8, 55, 25], ['handful', 30, '1 handful (30 g)'], { piece: 10, katori: 50 }),
@@ -105,6 +107,7 @@ export const INDIAN_FOODS: FoodEntry[] = [
   food('upma', 'Upma', ['upma', 'uppma', 'उपमा'], [140, 3.5, 20, 5], ['bowl', 200, '1 bowl (200 g)'], CURRY),
   food('poha', 'Poha', ['poha', 'pohe', 'चिवड़ा पोहा', 'पोहा'], [150, 3, 25, 4.5], ['bowl', 180, '1 bowl (180 g)'], CURRY),
   food('oats', 'Oats (dry)', ['oats', 'oatmeal', 'rolled oats', 'porridge', 'daliya oats', 'ওটস', 'ओट्स'], [389, 13, 67, 7], ['bowl', 40, '1 bowl (40 g dry)'], { cup: 80, tbsp: 8 }),
+  food('masala_oats', 'Masala oats (cooked)', ['masala oats', 'saffola masala oats', 'cooked oats'], [115, 3.5, 19, 2.5], ['bowl', 200, '1 bowl (200 g)'], CURRY),
   food('daliya', 'Daliya (cooked)', ['daliya', 'dalia', 'broken wheat', 'दलिया'], [110, 3.5, 21, 1.5], ['bowl', 200, '1 bowl (200 g)'], CURRY),
   food('cornflakes', 'Cornflakes / muesli', ['cornflakes', 'corn flakes', 'muesli', 'cereal', 'chocos'], [380, 7.5, 84, 1.5], ['bowl', 30, '1 bowl (30 g)']),
   food('muri', 'Puffed rice (muri)', ['muri', 'moori', 'murmura', 'puffed rice', 'kurmura', 'মুড়ি', 'मुरमुरा'], [390, 6.3, 89, 0.5], ['bowl', 30, '1 bowl (30 g)'], { cup: 15, handful: 10, katori: 25, plate: 50 }),
@@ -131,6 +134,8 @@ export const INDIAN_FOODS: FoodEntry[] = [
   food('sambar', 'Sambar', ['sambar', 'sambhar', 'सांभर'], [65, 3, 9, 2], ['katori', 150, '1 katori (150 g)'], CURRY),
   food('sprouts', 'Sprouts chaat', ['sprouts', 'moong sprouts', 'sprout salad', 'ankurit moong'], [100, 7, 15, 1.5], ['bowl', 100, '1 bowl (100 g)']),
   food('soya_chunks', 'Soya chunks (dry)', ['soya chunks', 'soy chunks', 'soya', 'nutrela', 'meal maker', 'soyabean chunks', 'সয়াবিন', 'सोया चंक्स'], [345, 52, 33, 0.5], ['katori', 30, '1 katori (30 g dry)'], { bowl: 50, handful: 20 }),
+  food('soya_curry', 'Soya chunks curry', ['soya curry', 'soya bean curry', 'soyabean curry', 'soyabean sabzi', 'soya sabzi', 'nutrela curry', 'সয়াবিনের তরকারি', 'सोयाबीन की सब्जी'], [130, 12, 11, 4], ['katori', 150, '1 katori (150 g)'], CURRY),
+  food('kala_chana', 'Kala chana (boiled)', ['kala chana', 'boiled chana', 'black chana', 'chana boiled', 'kala chola', 'সেদ্ধ ছোলা', 'काला चना'], [164, 8.9, 27, 2.6], ['katori', 100, '1 katori (100 g)'], CURRY),
 
   // ---------- Vegetables and paneer ----------
   food('mixed_veg', 'Mixed veg sabzi', ['sabzi', 'sabji', 'subzi', 'tarkari', 'torkari', 'mixed veg', 'mix veg', 'vegetable curry', 'veg curry', 'tarkari', 'তরকারি', 'सब्जी', 'सब्ज़ी'], [100, 2.5, 10, 5.5], ['katori', 150, '1 katori (150 g)'], CURRY),
@@ -166,7 +171,7 @@ export const INDIAN_FOODS: FoodEntry[] = [
 
   // ---------- Eggs ----------
   food('egg', 'Boiled egg', ['egg', 'boiled egg', 'egg boiled', 'anda', 'ubla anda', 'dim', 'deem', 'dim sheddho', 'dim seddho', 'dim siddho', 'ডিম', 'ডিম সেদ্ধ', 'অন্ডা', 'अंडा', 'उबला अंडा'], [150, 12.6, 1.1, 10.6], ['piece', 50, '1 egg (50 g)']),
-  food('omelette', 'Omelette / fried egg', ['omelette', 'omelet', 'omlet', 'amlet', 'fried egg', 'egg fry', 'half fry', 'full fry', 'bullseye', 'dim bhaja', 'dimer omlet', 'mamlet', 'ডিম ভাজা', 'অমলেট', 'आमलेट', 'ऑमलेट'], [190, 11, 1.5, 15.5], ['piece', 60, '1 egg omelette (60 g)']),
+  food('omelette', 'Omelette / fried egg', ['egg omelette', 'egg omelet', 'egg omlet', 'omelette', 'omelet', 'omlet', 'amlet', 'fried egg', 'egg fry', 'half fry', 'full fry', 'bullseye', 'dim bhaja', 'dimer omlet', 'mamlet', 'ডিম ভাজা', 'অমলেট', 'आमलेट', 'ऑमलेट'], [190, 11, 1.5, 15.5], ['piece', 60, '1 egg omelette (60 g)']),
   food('egg_bhurji', 'Egg bhurji / scrambled', ['egg bhurji', 'anda bhurji', 'scrambled egg', 'scrambled eggs', 'dim bhurji', 'अंडा भुर्जी'], [200, 11.5, 3, 15.5], ['katori', 100, '1 katori (100 g, 2 eggs)']),
   food('egg_curry', 'Egg curry (dimer dalna)', ['egg curry', 'anda curry', 'dimer dalna', 'dimer jhol', 'dim curry', 'dimer kosha', 'ডিমের ডালনা', 'ডিমের ঝোল', 'अंडा करी'], [150, 8, 5, 11], ['piece', 120, '1 egg with gravy (120 g)'], CURRY),
   food('egg_white', 'Egg white', ['egg white', 'egg whites', 'white of egg'], [52, 11, 0.7, 0.2], ['piece', 33, '1 white (33 g)']),
@@ -219,6 +224,18 @@ export const INDIAN_FOODS: FoodEntry[] = [
   food('sugarcane_juice', 'Sugarcane juice', ['sugarcane juice', 'ganne ka juice', 'akher rosh', 'আখের রস'], [70, 0.2, 17, 0.1], ['glass', 250, '1 glass (250 ml)']),
   food('coconut_water', 'Coconut water', ['coconut water', 'daab', 'dab', 'daber jol', 'nariyal pani', 'ডাবের জল', 'নারকেল জল', 'नारियल पानी'], [19, 0.7, 3.7, 0.2], ['glass', 250, '1 glass (250 ml)'], { piece: 300 }),
   food('milkshake', 'Milkshake', ['milkshake', 'milk shake', 'banana shake', 'mango shake', 'shake', 'smoothie'], [90, 3, 15, 2], ['glass', 300, '1 glass (300 ml)']),
+  food('water', 'Water', ['water', 'drinking water', 'plain water', 'warm water', 'cold water', 'pani', 'paani', 'jol', 'jal', 'জল', 'পানি', 'पानी'], [0, 0, 0, 0], ['glass', 250, '1 glass (250 ml)'], { cup: 200, packet: 500 }),
+
+  // ---------- Thalis & meal combos ----------
+  food('veg_thali', 'Veg thali', ['veg thali', 'indian thali', 'bengali thali', 'south indian thali', 'north indian thali', 'lunch thali', 'dinner thali', 'simple thali', 'normal thali', 'regular thali', 'special thali', 'deluxe thali', 'maharaja thali', 'thali meal', 'নিরামিষ থালি', 'वेज थाली'], [130, 4.2, 20, 3.8], ['plate', 600, '1 thali (600 g)'], { bowl: 450 }),
+  food('chicken_thali', 'Chicken thali', ['chicken thali', 'non veg thali', 'nonveg thali', 'চিকেন থালি', 'चिकन थाली'], [155, 8.5, 18, 5.5], ['plate', 650, '1 thali (650 g)'], { bowl: 500 }),
+  food('mutton_thali', 'Mutton thali', ['mutton thali', 'mangsho thali', 'মটন থালি', 'मटन थाली'], [175, 9, 17, 7.8], ['plate', 650, '1 thali (650 g)']),
+  food('fish_thali', 'Fish thali', ['fish thali', 'macher thali', 'মাছের থালি'], [140, 7.5, 18, 4.2], ['plate', 650, '1 thali (650 g)']),
+  food('egg_thali', 'Egg thali', ['egg thali', 'dim thali', 'ডিমের থালি', 'एग थाली'], [145, 6.5, 18, 5.2], ['plate', 600, '1 thali (600 g)']),
+  food('paneer_thali', 'Paneer thali', ['paneer thali', 'পনির থালি', 'पनीर थाली'], [165, 6.8, 18, 7.2], ['plate', 650, '1 thali (650 g)']),
+  food('shawarma', 'Chicken shawarma', ['shawarma', 'chicken shawarma', 'shawarma roll'], [215, 13, 20, 9], ['piece', 200, '1 roll (200 g)']),
+  food('protein_bar', 'Protein bar', ['protein bar', 'energy bar', 'nutrition bar'], [380, 30, 38, 12], ['piece', 60, '1 bar (60 g)']),
+  food('chia_seeds', 'Chia / flax seeds', ['chia seeds', 'chia', 'flax seeds', 'flaxseed', 'pumpkin seeds', 'sunflower seeds', 'seeds'], [490, 17, 42, 31], ['tbsp', 12, '1 tbsp (12 g)'], { tsp: 4 }),
 
   // ---------- Snacks and street food ----------
   food('samosa', 'Samosa / singara', ['samosa', 'samosas', 'singara', 'shingara', 'singhara', 'শিঙাড়া', 'সিঙ্গারা', 'समोसा'], [300, 5, 32, 17], ['piece', 55, '1 samosa (55 g)']),
