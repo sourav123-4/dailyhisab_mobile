@@ -86,6 +86,7 @@ import { loadStateSecrets, splitStateSecrets } from '../services/secureStorage';
 import { onReminderTapped, syncDueReminders } from '../services/dueReminders';
 import { dueRecurringEntries } from '../utils/recurringAuto';
 import { budgetCrossings } from '../utils/budgetAlerts';
+import { detectInvestmentKind, holdingChangeForEntry, RD_CATEGORY } from '../utils/investmentEntry';
 import { useTodayISO } from '../hooks/useTodayISO';
 import { readState, writeState } from '../services/stateStore';
 import { parseQuickAction, QuickAction } from '../utils/quickActions';
@@ -237,7 +238,7 @@ export type HisabAppContextType = {
   addLoan: (customPayload?: Partial<Loan>) => void;
   payEmi: (loan: Loan) => void;
   removeLoan: (loanId: string) => void;
-  addInvestment: (customPayload?: Partial<Investment>) => void;
+  addInvestment: (customPayload?: Partial<Investment> & { deductNow?: boolean }) => void;
   paySip: (inv: Investment) => void;
   removeInvestment: (id: string) => void;
   numeric: (value: string | number | undefined) => number;
@@ -532,7 +533,7 @@ function parseHisab(text: string): Transaction[] {
       const lower = part.toLowerCase();
       const type: TxType = /salary|credited|received|income|bonus|stipend|freelance|cashback|refund|borrowed from|pela|mil gaya/i.test(lower)
         ? 'income'
-        : /sip|invest|mutual|stock|gold|share|zerodha|groww/i.test(lower)
+        : /sip|invest|mutual|stock|gold|share|zerodha|groww|\bfd\b|\brd\b|fixed\s*deposit|recurring\s*deposit|\bppf\b|\bnps\b/i.test(lower)
           ? 'investment'
           : /emi|loan|card bill/i.test(lower)
             ? 'emi'
@@ -1473,6 +1474,43 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
     });
   }
 
+  /**
+   * Entries that name an investment (FD, RD, SIP, PPF...) are investments, whatever the parser
+   * guessed, so they come out of the balance; each also adds to (or creates) its holding.
+   */
+  function asInvestmentEntries(entries: Transaction[]): Transaction[] {
+    return entries.map(tx => (detectInvestmentKind(tx.title) ? { ...tx, type: 'investment' as TxType, category: 'Investment' } : tx));
+  }
+
+  function recordHoldings(entries: Transaction[]) {
+    const investing = entries.filter(tx => tx.type === 'investment');
+    if (!investing.length) return;
+    const notes: string[] = [];
+    patch(current => {
+      let investments = current.investments;
+      for (const tx of investing) {
+        const change = holdingChangeForEntry(tx, investments);
+        if (!change) continue;
+        if ('addToId' in change) {
+          const month = (tx.date || today()).slice(0, 7);
+          investments = investments.map(i => (i.id === change.addToId
+            ? { ...i, totalInvested: (i.totalInvested || 0) + change.amount, currentValue: (i.currentValue || 0) + change.amount, lastPaidMonth: month }
+            : i));
+          const name = investments.find(i => i.id === change.addToId)?.name;
+          if (name) notes.push(`added to ${name}`);
+        } else {
+          investments = [{ id: uid(), ...change.create }, ...investments];
+          notes.push(`${change.create.name} added to Investments`);
+        }
+      }
+      return { investments };
+    });
+    // patch runs the updater synchronously with React's batching, so the notes are known next tick
+    setTimeout(() => {
+      if (notes.length) showToast({ title: 'Investment recorded', message: notes.join(' · '), type: 'success', duration: 2500 });
+    }, 1700);
+  }
+
   function saveSmartEntry(overrideText?: string) {
     const textToParse = (overrideText !== undefined ? overrideText : quickText).trim();
     if (!textToParse) return;
@@ -1482,7 +1520,9 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
       return;
     }
     setQuickText('');
-    addTransactions(entries, `${entries.length} hisab ${entries.length > 1 ? 'entries' : 'entry'} saved`);
+    const finalEntries = asInvestmentEntries(entries);
+    addTransactions(finalEntries, `${finalEntries.length} hisab ${finalEntries.length > 1 ? 'entries' : 'entry'} saved`);
+    recordHoldings(finalEntries);
   }
 
   function saveManual(): boolean {
@@ -1521,6 +1561,7 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
       });
     } else {
       addTransactions([nextTx], `${money(amount, state.currency)} ${nextTx.title} added`);
+      recordHoldings([nextTx]);
     }
     setManual({ ...manual, title: '', amount: '', cardId: '', date: today(), notes: '' });
     return true;
@@ -1725,8 +1766,10 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
 
   const confirmVoiceEntries = useCallback((entries: Transaction[]) => {
     if (!entries || entries.length === 0) return;
-    const total = sumBy(entries, tx => tx.amount);
-    addTransactions(entries, `Added ${entries.length} ${entries.length === 1 ? 'entry' : 'entries'} (${money(total, state.currency)})`);
+    const finalEntries = asInvestmentEntries(entries);
+    const total = sumBy(finalEntries, tx => tx.amount);
+    addTransactions(finalEntries, `Added ${finalEntries.length} ${finalEntries.length === 1 ? 'entry' : 'entries'} (${money(total, state.currency)})`);
+    recordHoldings(finalEntries);
     setVoiceModalOpen(false);
     setTranscribedText('');
     setVoiceParsedEntries([]);
@@ -1926,7 +1969,11 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     });
   }
 
-  function addInvestment(customPayload?: Partial<Investment>) {
+  /**
+   * Adds a holding. With deductNow (the default for a new amount), the amount invested is also
+   * recorded as an investment entry today, so it comes out of the month's money and the balance.
+   */
+  function addInvestment(customPayload?: Partial<Investment> & { deductNow?: boolean }) {
     const name = customPayload?.name || form.invName;
     const totalInvested = customPayload ? (customPayload.totalInvested || 0) : numeric(form.invInvested || form.invCurrent);
     const currentValue = customPayload ? (customPayload.currentValue || totalInvested) : numeric(form.invCurrent || form.invInvested);
@@ -1944,11 +1991,24 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
       status: ((customPayload?.status || form.invStatus) as 'active' | 'completed' | 'matured') || 'active',
       startDate: today(),
     };
-    patch(current => ({ investments: [inv, ...current.investments] }));
+    const deduct = customPayload?.deductNow !== false && totalInvested > 0;
+    if (deduct && monthlySip > 0) inv.lastPaidMonth = today().slice(0, 7);
+    const short = inv.category.match(/\((FD|RD)\)/)?.[1] || (inv.type === 'SIP' ? 'SIP' : 'Investment');
+    const entry: Transaction | null = deduct
+      ? { id: uid(), date: today(), title: `${short} - ${inv.name}`, amount: totalInvested, category: 'Investment', type: 'investment', paymentMethod: 'NetBanking', notes: 'Paid when the investment was added' }
+      : null;
+    if (entry) {
+      deletedIdsRef.current.delete(entry.id);
+      syncItemToCloud('transactions', entry);
+    }
+    patch(current => ({
+      investments: [inv, ...current.investments],
+      ...(entry ? { transactions: [entry, ...current.transactions] } : {}),
+    }));
     setForm(current => ({ ...current, invName: '', invCurrent: '', invInvested: '', invSip: '', invType: '', invCategory: '', invPlatform: '' }));
     showToast({
       title: 'Investment Added',
-      message: `${inv.name} added to portfolio`,
+      message: entry ? `${inv.name} added · ${money(totalInvested, state.currency)} taken from your balance` : `${inv.name} added to portfolio`,
       type: 'success',
     });
   }
@@ -1959,11 +2019,11 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     const thisMonth = currentMonth || today().slice(0, 7);
     patch(current => ({
       investments: current.investments.map(item => item.id === inv.id ? { ...item, totalInvested: (item.totalInvested || 0) + amount, currentValue: (item.currentValue || 0) + amount, lastPaidMonth: thisMonth } : item),
-      transactions: [{ id: uid(), date: today(), title: `SIP - ${inv.name}`, amount, category: 'Investment', type: 'investment', paymentMethod: 'Auto-Debit' }, ...current.transactions],
+      transactions: [{ id: uid(), date: today(), title: `${inv.category === RD_CATEGORY ? 'RD' : 'SIP'} - ${inv.name}`, amount, category: 'Investment', type: 'investment', paymentMethod: 'Auto-Debit' }, ...current.transactions],
     }));
     showToast({
-      title: 'SIP Recorded',
-      message: `SIP installment of ${money(amount, state.currency)} logged for ${thisMonth}`,
+      title: inv.category === RD_CATEGORY ? 'RD deposit recorded' : 'SIP Recorded',
+      message: `${inv.category === RD_CATEGORY ? 'RD deposit' : 'SIP installment'} of ${money(amount, state.currency)} logged for ${thisMonth}`,
       type: 'success',
     });
   }

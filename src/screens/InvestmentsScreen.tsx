@@ -1,3 +1,4 @@
+import { FD_CATEGORY, PPF_CATEGORY, RD_CATEGORY } from '../utils/investmentEntry';
 import React, { useMemo, useState } from 'react';
 import {
   Alert,
@@ -35,7 +36,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
   form: any;
   setForm: (form: any) => void;
   patch?: HisabPatch;
-  addInvestment: (payload?: Partial<Investment>) => void;
+  addInvestment: (payload?: Partial<Investment> & { deductNow?: boolean }) => void;
   paySip: (inv: Investment) => void;
   removeInvestment: (id: string) => void;
 }) {
@@ -68,7 +69,19 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
     totalInvested: '',
     monthlySip: '',
     notes: '',
+    deductNow: true,
   });
+  const isFD = invForm.category === FD_CATEGORY;
+  const isRD = invForm.category === RD_CATEGORY;
+  // FD / RD / PPF are bank deposits: no broker, and an RD's monthly deposit replaces the SIP.
+  const pickCategory = (cat: string) =>
+    setInvForm({
+      ...invForm,
+      category: cat,
+      type: cat === RD_CATEGORY ? 'RD' : cat === FD_CATEGORY || cat === PPF_CATEGORY ? 'Lump Sum' : invForm.type === 'RD' || invForm.type === 'Lump Sum' ? 'SIP' : invForm.type,
+      platform: [FD_CATEGORY, RD_CATEGORY, PPF_CATEGORY].includes(cat) && ['Groww', 'Zerodha', 'Upstox'].includes(invForm.platform) ? '' : invForm.platform,
+      monthlySip: cat === FD_CATEGORY ? '' : invForm.monthlySip,
+    });
 
   // Active list of investments: use state.investments
   const displayInvestments: Investment[] = useMemo(() => {
@@ -250,6 +263,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
       totalInvested: '',
       monthlySip: '',
       notes: '',
+      deductNow: true,
     });
     setAddModalVisible(true);
   };
@@ -266,6 +280,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
       totalInvested: inv.totalInvested?.toString() || '',
       monthlySip: inv.monthlySip?.toString() || '',
       notes: '',
+      deductNow: false,
     });
     setAddModalVisible(true);
   };
@@ -275,9 +290,11 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
       Alert.alert('Asset Name Required', 'Please enter the name of the stock, fund or asset.');
       return;
     }
-    const curVal = parseFloat(invForm.currentValue) || 0;
-    const invVal = parseFloat(invForm.totalInvested) || curVal;
     const sipVal = parseFloat(invForm.monthlySip) || 0;
+    // An RD's first deposit is the monthly amount when nothing else is entered; FD value starts at
+    // the amount deposited.
+    const invVal = parseFloat(invForm.totalInvested) || parseFloat(invForm.currentValue) || (isRD ? sipVal : 0);
+    const curVal = parseFloat(invForm.currentValue) || invVal;
 
     if (editingInvId && patch) {
       patch(current => ({ investments: current.investments.map(i =>
@@ -309,6 +326,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
         currentValue: curVal,
         totalInvested: invVal,
         monthlySip: sipVal,
+        deductNow: invForm.deductNow,
       });
     }
 
@@ -850,7 +868,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                           style={[styles.paySipMiniBtn, { backgroundColor: theme.primary }]}
                           activeOpacity={0.8}
                         >
-                          <Text style={styles.paySipMiniBtnText}>⚡ Pay SIP</Text>
+                          <Text style={styles.paySipMiniBtnText}>{inv.category === RD_CATEGORY ? '⚡ Pay RD' : '⚡ Pay SIP'}</Text>
                         </TouchableOpacity>
                       )}
 
@@ -1259,12 +1277,12 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                 <View style={styles.modalSection}>
                   <Text style={[styles.modalFieldLabel, { color: theme.text }]}>Asset Category</Text>
                   <View style={styles.categoryChipsRow}>
-                    {['Mutual Fund', 'Equity / Stocks', 'IPO', 'Derivatives', 'Gold / Crypto'].map(cat => {
+                    {[FD_CATEGORY, RD_CATEGORY, 'Mutual Fund', 'Equity / Stocks', PPF_CATEGORY, 'Gold / Crypto', 'IPO', 'Derivatives'].map(cat => {
                       const sel = invForm.category === cat;
                       return (
                         <TouchableOpacity
                           key={cat}
-                          onPress={() => setInvForm({ ...invForm, category: cat })}
+                          onPress={() => pickCategory(cat)}
                           style={[
                             styles.categorySelectChip,
                             sel
@@ -1332,7 +1350,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                 <View style={styles.twoColsRow}>
                   <View style={{ flex: 1 }}>
                     <Field
-                      label="Current Value (₹) *"
+                      label={isFD ? 'Value today / maturity (₹)' : isRD ? 'Value today (₹)' : 'Current Value (₹) *'}
                       value={invForm.currentValue}
                       onChangeText={v => setInvForm({ ...invForm, currentValue: v })}
                       placeholder="0.00"
@@ -1341,7 +1359,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                   </View>
                   <View style={{ flex: 1 }}>
                     <Field
-                      label="Total Invested (₹)"
+                      label={isFD ? 'Deposit amount (₹) *' : isRD ? 'Deposited so far (₹)' : 'Total Invested (₹)'}
                       value={invForm.totalInvested}
                       onChangeText={v => setInvForm({ ...invForm, totalInvested: v })}
                       placeholder="0.00"
@@ -1350,16 +1368,19 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                   </View>
                 </View>
 
-                {/* Monthly SIP Amount */}
+                {/* Monthly SIP / RD deposit (an FD is one deposit, so it has none) */}
+                {!isFD ? (
                 <Field
-                  label="Monthly SIP Amount (₹) (Optional)"
+                  label={isRD ? 'Monthly RD deposit (₹) *' : 'Monthly SIP Amount (₹) (Optional)'}
                   value={invForm.monthlySip}
                   onChangeText={v => setInvForm({ ...invForm, monthlySip: v })}
-                  placeholder="0.00 (leave 0 if not a recurring SIP)"
+                  placeholder={isRD ? 'e.g. 2000' : '0.00 (leave 0 if not a recurring SIP)'}
                   keyboardType="decimal-pad"
                 />
+                ) : null}
 
                 {/* Quick Presets */}
+                {!isFD ? (
                 <View style={styles.quickPresetsRow}>
                   {['500', '1000', '2500', '5000'].map(amt => (
                     <TouchableOpacity
@@ -1374,11 +1395,35 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                       ]}
                     >
                       <Text style={[styles.quickPresetText, { color: theme.text }]}>
-                        +₹{amt} SIP
+                        +₹{amt} {isRD ? 'RD' : 'SIP'}
                       </Text>
                     </TouchableOpacity>
                   ))}
                 </View>
+                ) : null}
+
+                {/* Take the money from the balance (new investments only) */}
+                {!editingInvId ? (
+                  <TouchableOpacity
+                    onPress={() => setInvForm({ ...invForm, deductNow: !invForm.deductNow })}
+                    activeOpacity={0.8}
+                    accessibilityRole="switch"
+                    accessibilityState={{ checked: invForm.deductNow }}
+                    style={[styles.deductRow, { backgroundColor: invForm.deductNow ? theme.primarySoft : theme.surfaceAlt, borderColor: invForm.deductNow ? theme.primary : theme.borderSoft }]}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.deductTitle, { color: theme.text }]}>Take this from my balance</Text>
+                      <Text style={[styles.deductSub, { color: theme.muted }]}>
+                        {invForm.deductNow
+                          ? `${isRD ? 'The first deposit' : 'The amount'} is recorded today as an investment, so it comes out of this month's money and your balance.`
+                          : 'Off: only tracks the holding (for money invested before you used the app).'}
+                      </Text>
+                    </View>
+                    <View style={[styles.deductToggle, { backgroundColor: invForm.deductNow ? theme.primary : theme.border }]}>
+                      <View style={[styles.deductKnob, { alignSelf: invForm.deductNow ? 'flex-end' : 'flex-start' }]} />
+                    </View>
+                  </TouchableOpacity>
+                ) : null}
 
                 {/* Investment Status (Active vs Completed / All Done) */}
                 <View style={styles.modalSection}>
@@ -1432,6 +1477,11 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
 });
 
 const styles = StyleSheet.create({
+  deductRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 14, padding: 12, marginTop: 14 },
+  deductTitle: { fontSize: 14, fontWeight: '800' },
+  deductSub: { fontSize: 12, marginTop: 3, lineHeight: 16 },
+  deductToggle: { width: 44, height: 26, borderRadius: 13, padding: 3, justifyContent: 'center' },
+  deductKnob: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#ffffff' },
   container: {
     gap: 14,
     paddingBottom: 24,
