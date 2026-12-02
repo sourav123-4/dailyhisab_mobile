@@ -1,3 +1,4 @@
+import { withNetworkRetry } from '../utils/networkRetry';
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   createUserWithEmailAndPassword,
@@ -246,7 +247,7 @@ export async function loginWithEmail(email: string, password: string) {
     throw new Error('Authentication is currently offline. Please use Local Mode.');
   }
   try {
-    const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
+    const credential = await withNetworkRetry(() => signInWithEmailAndPassword(auth, email.trim(), password));
     return credential.user;
   } catch (err: any) {
     if (err?.code === 'auth/network-request-failed' || String(err?.message || '').includes('network-request-failed')) {
@@ -261,7 +262,8 @@ export async function loginWithGoogleIdToken(idToken: string) {
     throw new Error('Authentication is currently offline. Please use Local Mode.');
   }
   const credential = GoogleAuthProvider.credential(idToken);
-  const result = await signInWithCredential(auth, credential);
+  // The Google ID token stays valid for an hour, so the same credential can be retried.
+  const result = await withNetworkRetry(() => signInWithCredential(auth, credential));
   return result.user;
 }
 

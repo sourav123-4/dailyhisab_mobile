@@ -48,12 +48,16 @@ function hardenBuildGradle(src) {
     /(buildTypes \{[\s\S]*?release \{[\s\S]*?)signingConfig signingConfigs\.debug/,
     '$1signingConfig signingConfigs.release'
   );
+  // A new, higher version code for every build (minutes since 1970, ~29 million in 2026), so an
+  // APK installed over an older one is always an update. A fixed versionCode 1 made Android and
+  // Samsung's installer reject some re-installs.
+  out = out.replace(/versionCode \d+/, 'versionCode((int) (System.currentTimeMillis().intdiv(60000L)))');
   // fingerprint(s) the app accepts as its own signature, checked at launch
   out = out.replace(
     /(defaultConfig \{)/,
     `$1\n        buildConfigField "String", "SIGNING_CERT_SHA256", "\\"\${wellthKeystore['certSha256'] ?: ''}\\""`
   );
-  if (!out.includes('signingConfigs.release') || !out.includes('SIGNING_CERT_SHA256')) {
+  if (!out.includes('signingConfigs.release') || !out.includes('SIGNING_CERT_SHA256') || !out.includes('System.currentTimeMillis()')) {
     throw new Error('withAppHardening: could not patch android/app/build.gradle (template changed?)');
   }
   return out;
@@ -112,9 +116,10 @@ module.exports = function withAppHardening(config) {
     };
     set('android.enableMinifyInReleaseBuilds', 'true');
     set('android.enableShrinkResourcesInReleaseBuilds', 'true');
-    // Phones are ARM only. The x86 libraries (Intel emulators) added about 50 MB to the APK;
-    // pass -PreactNativeArchitectures=x86_64 on the command line when one is needed.
-    set('reactNativeArchitectures', 'armeabi-v7a,arm64-v8a');
+    // 64-bit ARM only: every phone from the last several years. The 32-bit copy of the native
+    // libraries doubled the APK (56 MB), which made side-loaded installs slow and fragile. Pass
+    // -PreactNativeArchitectures=armeabi-v7a,arm64-v8a (or x86_64 for an emulator) when needed.
+    set('reactNativeArchitectures', 'arm64-v8a');
     return mod;
   });
   config = withAppBuildGradle(config, mod => {

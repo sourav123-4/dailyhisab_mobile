@@ -87,6 +87,7 @@ import { onReminderTapped, syncDueReminders } from '../services/dueReminders';
 import { dueRecurringEntries } from '../utils/recurringAuto';
 import { budgetCrossings } from '../utils/budgetAlerts';
 import { detectInvestmentKind, holdingChangeForEntry, RD_CATEGORY } from '../utils/investmentEntry';
+import { depositInfo } from '../utils/depositMath';
 import { useTodayISO } from '../hooks/useTodayISO';
 import { readState, writeState } from '../services/stateStore';
 import { parseQuickAction, QuickAction } from '../utils/quickActions';
@@ -1989,7 +1990,9 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
       currentValue,
       platform: (customPayload?.platform !== undefined ? customPayload.platform : form.invPlatform) || '',
       status: ((customPayload?.status || form.invStatus) as 'active' | 'completed' | 'matured') || 'active',
-      startDate: today(),
+      startDate: customPayload?.startDate || today(),
+      ...(customPayload?.interestRate ? { interestRate: customPayload.interestRate } : {}),
+      ...(customPayload?.tenureMonths ? { tenureMonths: customPayload.tenureMonths } : {}),
     };
     const deduct = customPayload?.deductNow !== false && totalInvested > 0;
     if (deduct && monthlySip > 0) inv.lastPaidMonth = today().slice(0, 7);
@@ -2541,7 +2544,17 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
         await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
       }
       await GoogleSignin.signOut().catch(() => undefined);
-      const response = await GoogleSignin.signIn();
+      // Google's own sign-in can also fail once on a slow Wi-Fi start (NETWORK_ERROR / code 7):
+      // ask once more before showing an error.
+      let response;
+      try {
+        response = await GoogleSignin.signIn();
+      } catch (first) {
+        const text = `${(first as any)?.code ?? ''} ${(first as any)?.message ?? ''}`;
+        if (!/NETWORK_ERROR|\b7\b|network/i.test(text)) throw first;
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        response = await GoogleSignin.signIn();
+      }
       if (isCancelledResponse(response)) return;
       if (!isSuccessResponse(response) || !response.data.idToken) {
         setAuthError('Google did not return an ID token. Check Firebase Google provider setup.');
@@ -2723,6 +2736,28 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
 
   useEffect(() => onReminderTapped(openTab), [openTab]);
 
+  const todayISO = useTodayISO();
+
+  // FD / RD values grow with interest: once a day, set each one's value to today's value (and mark
+  // it matured on its maturity date), so totals, the home screen and reports include the interest.
+  useEffect(() => {
+    if (!loaded) return;
+    const updates = new Map<string, Partial<Investment>>();
+    for (const inv of state.investments || []) {
+      const info = depositInfo(inv, todayISO);
+      if (!info) continue;
+      const change: Partial<Investment> = {};
+      if (Math.abs((Number(inv.currentValue) || 0) - info.valueToday) >= 1) change.currentValue = info.valueToday;
+      if (info.matured && inv.status !== 'matured' && inv.status !== 'completed') change.status = 'matured';
+      if (Object.keys(change).length) updates.set(inv.id, change);
+    }
+    if (!updates.size) return;
+    patch(current => ({
+      investments: current.investments.map(i => (updates.has(i.id) ? { ...i, ...updates.get(i.id) } : i)),
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, todayISO, state.investments]);
+
   // Budget alerts the moment this month's spending in a category passes 80% or 100%. Shown after
   // the "added" toast so it is not replaced by it; the first load is only a starting point.
   const prevTxRef = useRef<HisabState['transactions'] | null>(null);
@@ -2756,7 +2791,6 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
 
   // Recurring bills with auto-add go into the ledger on their due day. Waits for the cloud copy
   // when signed in, so an entry already added on another phone is seen and not doubled.
-  const todayISO = useTodayISO();
   const cloudSettled = localOnly || !user || user.isAnonymous || cloudHydrated;
   useEffect(() => {
     if (!loaded || !cloudSettled) return;

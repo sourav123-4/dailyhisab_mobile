@@ -1,3 +1,4 @@
+import { depositInfo } from '../utils/depositMath';
 import { FD_CATEGORY, PPF_CATEGORY, RD_CATEGORY } from '../utils/investmentEntry';
 import React, { useMemo, useState } from 'react';
 import {
@@ -18,7 +19,7 @@ import { AppIcon } from '../components/AppIcon';
 import { useAppTheme } from '../theme/appTheme';
 import { HisabPatch, HisabState, Investment } from '../types';
 import { useHisabAction } from '../navigation/HisabAppContext';
-import { localMonthISO } from '../utils/date';
+import { formatRecordDate, localDateISO, localMonthISO } from '../utils/date';
 import { useSheetBottomPadding } from '../components/useSheetBottomPadding';
 
 export const InvestmentsScreen = React.memo(function InvestmentsScreen({
@@ -70,6 +71,8 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
     monthlySip: '',
     notes: '',
     deductNow: true,
+    interestRate: '',
+    tenureMonths: '',
   });
   const isFD = invForm.category === FD_CATEGORY;
   const isRD = invForm.category === RD_CATEGORY;
@@ -264,6 +267,8 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
       monthlySip: '',
       notes: '',
       deductNow: true,
+      interestRate: '',
+      tenureMonths: '',
     });
     setAddModalVisible(true);
   };
@@ -281,6 +286,8 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
       monthlySip: inv.monthlySip?.toString() || '',
       notes: '',
       deductNow: false,
+      interestRate: inv.interestRate ? String(inv.interestRate) : '',
+      tenureMonths: inv.tenureMonths ? String(inv.tenureMonths) : '',
     });
     setAddModalVisible(true);
   };
@@ -291,6 +298,8 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
       return;
     }
     const sipVal = parseFloat(invForm.monthlySip) || 0;
+    const rateVal = isFD || isRD ? parseFloat(invForm.interestRate) || 0 : 0;
+    const tenureVal = isFD || isRD ? Math.round(parseFloat(invForm.tenureMonths) || 0) : 0;
     // An RD's first deposit is the monthly amount when nothing else is entered; FD value starts at
     // the amount deposited.
     const invVal = parseFloat(invForm.totalInvested) || parseFloat(invForm.currentValue) || (isRD ? sipVal : 0);
@@ -309,6 +318,8 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
               currentValue: curVal,
               totalInvested: invVal,
               monthlySip: sipVal,
+              interestRate: rateVal || undefined,
+              tenureMonths: tenureVal || undefined,
             }
           : i
       ) }));
@@ -327,6 +338,8 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
         totalInvested: invVal,
         monthlySip: sipVal,
         deductNow: invForm.deductNow,
+        interestRate: rateVal || undefined,
+        tenureMonths: tenureVal || undefined,
       });
     }
 
@@ -805,11 +818,21 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                         {Number(inv.monthlySip) > 0 && (
                           <View style={styles.sipBadgePill}>
                             <Text style={[styles.sipBadgeText, { color: theme.primary }]}>
-                              {money(inv.monthlySip, state.currency)}/mo SIP
+                              {money(inv.monthlySip, state.currency)}/mo {inv.category === RD_CATEGORY ? 'RD' : 'SIP'}
                             </Text>
                           </View>
                         )}
                       </View>
+                      {(() => {
+                        // FD / RD: rate, maturity date and amount
+                        const dep = depositInfo(inv, localDateISO());
+                        if (!dep) return null;
+                        return (
+                          <Text style={[styles.depositLine, { color: dep.matured ? theme.success : theme.muted }]} numberOfLines={2}>
+                            {inv.interestRate}% a year · {dep.matured ? 'matured' : 'matures'} {formatRecordDate(dep.maturityDate).label} · {money(dep.maturityValue, state.currency)}
+                          </Text>
+                        );
+                      })()}
                     </View>
 
                     {/* Value & Gain Column */}
@@ -1402,6 +1425,69 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                 </View>
                 ) : null}
 
+                {/* FD / RD: interest rate and tenure, with the maturity worked out */}
+                {isFD || isRD ? (
+                  <>
+                    <View style={styles.twoColsRow}>
+                      <View style={{ flex: 1 }}>
+                        <Field
+                          label="Interest rate (% a year)"
+                          value={invForm.interestRate}
+                          onChangeText={v => setInvForm({ ...invForm, interestRate: v })}
+                          placeholder="e.g. 7.1"
+                          keyboardType="decimal-pad"
+                        />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Field
+                          label="Tenure (months)"
+                          value={invForm.tenureMonths}
+                          onChangeText={v => setInvForm({ ...invForm, tenureMonths: v })}
+                          placeholder="e.g. 12"
+                          keyboardType="number-pad"
+                        />
+                      </View>
+                    </View>
+                    <View style={styles.quickPresetsRow}>
+                      {[6, 12, 24, 36, 60].map(m => (
+                        <TouchableOpacity
+                          key={m}
+                          onPress={() => setInvForm({ ...invForm, tenureMonths: String(m) })}
+                          style={[styles.quickPresetChip, { backgroundColor: invForm.tenureMonths === String(m) ? theme.primarySoft : theme.surfaceAlt, borderColor: invForm.tenureMonths === String(m) ? theme.primary : theme.borderSoft }]}
+                        >
+                          <Text style={[styles.quickPresetText, { color: theme.text }]}>{m >= 12 && m % 12 === 0 ? `${m / 12} yr` : `${m} mo`}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                    {(() => {
+                      const preview = depositInfo(
+                        {
+                          id: 'preview',
+                          name: invForm.name,
+                          category: invForm.category,
+                          type: invForm.type,
+                          monthlySip: parseFloat(invForm.monthlySip) || 0,
+                          totalInvested: parseFloat(invForm.totalInvested) || (isRD ? parseFloat(invForm.monthlySip) || 0 : 0),
+                          currentValue: 0,
+                          platform: '',
+                          startDate: localDateISO(),
+                          interestRate: parseFloat(invForm.interestRate) || 0,
+                          tenureMonths: Math.round(parseFloat(invForm.tenureMonths) || 0),
+                        },
+                        localDateISO(),
+                      );
+                      if (!preview) return null;
+                      return (
+                        <View style={[styles.maturityBox, { backgroundColor: theme.successSoft, borderColor: theme.success }]}>
+                          <Text style={[styles.maturityLabel, { color: theme.muted }]}>At maturity · {formatRecordDate(preview.maturityDate).label}</Text>
+                          <Text style={[styles.maturityValue, { color: theme.text }]}>{money(preview.maturityValue, state.currency)}</Text>
+                          <Text style={[styles.maturitySub, { color: theme.success }]}>+ {money(preview.interestToMaturity, state.currency)} interest</Text>
+                        </View>
+                      );
+                    })()}
+                  </>
+                ) : null}
+
                 {/* Take the money from the balance (new investments only) */}
                 {!editingInvId ? (
                   <TouchableOpacity
@@ -1477,6 +1563,11 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
 });
 
 const styles = StyleSheet.create({
+  maturityBox: { borderWidth: 1, borderRadius: 14, padding: 12, marginTop: 12 },
+  maturityLabel: { fontSize: 12, fontWeight: '700' },
+  maturityValue: { fontSize: 20, fontWeight: '800', marginTop: 2 },
+  maturitySub: { fontSize: 12, fontWeight: '700', marginTop: 1 },
+  depositLine: { fontSize: 12, fontWeight: '700', marginTop: 4 },
   deductRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 14, padding: 12, marginTop: 14 },
   deductTitle: { fontSize: 14, fontWeight: '800' },
   deductSub: { fontSize: 12, marginTop: 3, lineHeight: 16 },

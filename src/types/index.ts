@@ -41,6 +41,10 @@ export type Investment = {
   startDate: string;
   status?: 'active' | 'completed' | 'matured';
   lastPaidMonth?: string;
+  /** FD / RD: interest rate, % a year. */
+  interestRate?: number;
+  /** FD / RD: tenure in months. */
+  tenureMonths?: number;
 };
 
 export type SalaryRecord = {
