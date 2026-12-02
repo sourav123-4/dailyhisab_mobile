@@ -1,3 +1,4 @@
+import { simpleInterest } from '../utils/loanMath';
 import React, { useMemo, useState } from 'react';
 import {
   Alert,
@@ -73,6 +74,7 @@ export const DebtsScreen = React.memo(function DebtsScreen({
     amount: '',
     dueDate: 'Anytime',
     notes: '',
+    interestRate: '',
   });
 
   const displayDebts: DebtRecord[] = useMemo(() => {
@@ -147,6 +149,7 @@ export const DebtsScreen = React.memo(function DebtsScreen({
       amount: '',
       dueDate: 'Anytime',
       notes: '',
+      interestRate: '',
     });
     setAddModalVisible(true);
   };
@@ -159,7 +162,7 @@ export const DebtsScreen = React.memo(function DebtsScreen({
       return;
     }
 
-    const record = { personName: person, type: debtForm.type, amount: amt, dueDate: debtForm.dueDate, notes: debtForm.notes };
+    const record = { personName: person, type: debtForm.type, amount: amt, dueDate: debtForm.dueDate, notes: debtForm.notes, interestRate: parseFloat(debtForm.interestRate) || 0 };
     if (editingId) updateDebt(editingId, record);
     else addDebt(record);
     setAddModalVisible(false);
@@ -174,6 +177,7 @@ export const DebtsScreen = React.memo(function DebtsScreen({
       amount: String(debt.amount),
       dueDate: debt.dueDate || 'Anytime',
       notes: debt.notes || '',
+      interestRate: debt.interestRate ? String(debt.interestRate) : '',
     });
     setAddModalVisible(true);
   };
@@ -622,6 +626,18 @@ export const DebtsScreen = React.memo(function DebtsScreen({
                   </View>
                 </View>
 
+                {(() => {
+                  // Interest agreed on the udhar, simple interest from the date it was given
+                  const rate = Number(debt.interestRate) || 0;
+                  if (isSettled || !(rate > 0)) return null;
+                  const interest = simpleInterest(remaining, rate, debt.date, localDateISO());
+                  return (
+                    <Text style={[styles.interestLine, { color: theme.muted }]}>
+                      {rate}% a year · interest so far {money(interest, state.currency)} · {isLent ? 'to collect' : 'to repay'} {money(remaining + interest, state.currency)}
+                    </Text>
+                  );
+                })()}
+
                 {/* Repayment progress */}
                 {debt.settledAmount > 0 ? (
                   <View style={styles.progressWrap}>
@@ -839,6 +855,26 @@ export const DebtsScreen = React.memo(function DebtsScreen({
                   keyboardType="decimal-pad"
                 />
 
+                {/* Interest (optional): % a year, or the common "₹2 per ₹100 a month" (24% a year) */}
+                <Field
+                  label="Interest (% a year, optional)"
+                  value={debtForm.interestRate}
+                  onChangeText={v => setDebtForm({ ...debtForm, interestRate: v })}
+                  placeholder="e.g. 24 (= ₹2 per ₹100 a month)"
+                  keyboardType="decimal-pad"
+                />
+                <View style={styles.quickPresetsRow}>
+                  {[['₹1/100 a month', '12'], ['₹2/100 a month', '24'], ['₹3/100 a month', '36']].map(([label, rate]) => (
+                    <TouchableOpacity
+                      key={rate}
+                      onPress={() => setDebtForm({ ...debtForm, interestRate: debtForm.interestRate === rate ? '' : rate })}
+                      style={[styles.quickPresetChip, { backgroundColor: debtForm.interestRate === rate ? theme.primarySoft : theme.surfaceAlt, borderColor: debtForm.interestRate === rate ? theme.primary : theme.borderSoft }]}
+                    >
+                      <Text style={[styles.quickPresetText, { color: theme.text }]}>{label}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
                 {/* Quick Presets */}
                 <View style={styles.quickPresetsRow}>
                   {['500', '1000', '2000', '5000'].map(amt => (
@@ -967,6 +1003,7 @@ export const DebtsScreen = React.memo(function DebtsScreen({
 });
 
 const styles = StyleSheet.create({
+  interestLine: { fontSize: 12, fontWeight: '700', marginTop: 8 },
   container: {
     gap: 14,
     paddingBottom: 24,

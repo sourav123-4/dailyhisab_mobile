@@ -27,6 +27,10 @@ export type Loan = {
   interestRate: number;
   emiDay: number;
   status: 'Active' | 'Paid Off';
+  /** Loan tenure in months, when known. */
+  tenureMonths?: number;
+  /** Date (YYYY-MM-DD) the loan started. */
+  startDate?: string;
 };
 
 export type Investment = {
@@ -81,6 +85,8 @@ export type DebtRecord = {
   txId?: string;
   /** Individual repayments; older records only have settledAmount. */
   payments?: DebtPayment[];
+  /** Interest agreed on the udhar, % a year (simple interest). */
+  interestRate?: number;
 };
 
 export type RecurringRule = {

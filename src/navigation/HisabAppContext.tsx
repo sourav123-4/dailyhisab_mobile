@@ -88,6 +88,8 @@ import { dueRecurringEntries } from '../utils/recurringAuto';
 import { budgetCrossings } from '../utils/budgetAlerts';
 import { detectInvestmentKind, holdingChangeForEntry, RD_CATEGORY } from '../utils/investmentEntry';
 import { depositInfo } from '../utils/depositMath';
+import { emiSplit } from '../utils/loanMath';
+import { debtForRepayment, detectDebtAction, loanForEmi } from '../utils/debtEntry';
 import { useTodayISO } from '../hooks/useTodayISO';
 import { readState, writeState } from '../services/stateStore';
 import { parseQuickAction, QuickAction } from '../utils/quickActions';
@@ -236,7 +238,7 @@ export type HisabAppContextType = {
   saveSmartEntry: (overrideText?: string) => void;
   parseHisab: (text: string) => Transaction[];
   patch: (patchValue: Partial<HisabState> | ((current: HisabState) => Partial<HisabState>)) => void;
-  addLoan: (customPayload?: Partial<Loan>) => void;
+  addLoan: (customPayload?: Partial<Loan> & { creditToBalance?: boolean }) => void;
   payEmi: (loan: Loan) => void;
   removeLoan: (loanId: string) => void;
   addInvestment: (customPayload?: Partial<Investment> & { deductNow?: boolean }) => void;
@@ -348,7 +350,7 @@ function normalizeDateToISO(dateStr?: string): string {
 }
 const numeric = (value: string | number | undefined) => parseAmount(value);
 
-export type DebtEdit = { personName?: string; amount?: number | string; type?: DebtType; dueDate?: string; notes?: string };
+export type DebtEdit = { personName?: string; amount?: number | string; type?: DebtType; dueDate?: string; notes?: string; interestRate?: number };
 
 const debtTxTitle = (debt: Pick<DebtRecord, 'type' | 'personName'>) =>
   `${debt.type === 'lent' ? 'Lent to' : 'Borrowed from'} ${debt.personName}`;
@@ -1521,9 +1523,11 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
       return;
     }
     setQuickText('');
-    const finalEntries = asInvestmentEntries(entries);
+    const finalEntries = applyDebtActions(asInvestmentEntries(entries));
+    if (!finalEntries.length) return;
     addTransactions(finalEntries, `${finalEntries.length} hisab ${finalEntries.length > 1 ? 'entries' : 'entry'} saved`);
     recordHoldings(finalEntries);
+    recordEmiPayments(finalEntries);
   }
 
   function saveManual(): boolean {
@@ -1563,6 +1567,7 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
     } else {
       addTransactions([nextTx], `${money(amount, state.currency)} ${nextTx.title} added`);
       recordHoldings([nextTx]);
+      recordEmiPayments([nextTx]);
     }
     setManual({ ...manual, title: '', amount: '', cardId: '', date: today(), notes: '' });
     return true;
@@ -1767,10 +1772,13 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
 
   const confirmVoiceEntries = useCallback((entries: Transaction[]) => {
     if (!entries || entries.length === 0) return;
-    const finalEntries = asInvestmentEntries(entries);
-    const total = sumBy(finalEntries, tx => tx.amount);
-    addTransactions(finalEntries, `Added ${finalEntries.length} ${finalEntries.length === 1 ? 'entry' : 'entries'} (${money(total, state.currency)})`);
-    recordHoldings(finalEntries);
+    const finalEntries = applyDebtActions(asInvestmentEntries(entries));
+    if (finalEntries.length) {
+      const total = sumBy(finalEntries, tx => tx.amount);
+      addTransactions(finalEntries, `Added ${finalEntries.length} ${finalEntries.length === 1 ? 'entry' : 'entries'} (${money(total, state.currency)})`);
+      recordHoldings(finalEntries);
+      recordEmiPayments(finalEntries);
+    }
     setVoiceModalOpen(false);
     setTranscribedText('');
     setVoiceParsedEntries([]);
@@ -1815,6 +1823,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     amount: number | string;
     dueDate?: string;
     notes?: string;
+    interestRate?: number;
   }) {
     const personName = (payload?.personName || form.debtPerson || '').trim();
     const amount = numeric(payload?.amount || form.debtAmount);
@@ -1836,6 +1845,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
       dueDate: payload?.dueDate || form.debtDueDate || form.debtDue || '',
       notes: payload?.notes || form.debtNotes || '',
       status: 'pending',
+      ...(payload?.interestRate ? { interestRate: payload.interestRate } : {}),
     };
     const txType: TxType = debt.type === 'lent' ? 'expense' : 'income';
     withActionLoader('Saving udhar...', () => {
@@ -1925,6 +1935,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
       type: changes.type || debt.type,
       dueDate: changes.dueDate ?? debt.dueDate,
       notes: changes.notes ?? debt.notes,
+      interestRate: changes.interestRate !== undefined ? changes.interestRate || undefined : debt.interestRate,
     });
     const linkedTxId = debt.txId || findLegacyDebtTx(debt, state.transactions)?.id;
     patch(current => ({
@@ -2046,7 +2057,11 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     });
   }
 
-  function addLoan(customPayload?: Partial<Loan>) {
+  /**
+   * Adds a loan. With creditToBalance, the loan amount received is recorded today as income (for a
+   * personal loan paid into your account); a home or car loan paid to the seller leaves it off.
+   */
+  function addLoan(customPayload?: Partial<Loan> & { creditToBalance?: boolean }) {
     const name = customPayload?.name || form.loanName;
     const remaining = customPayload ? (customPayload.remainingAmount || 0) : numeric(form.loanRemaining);
     const principal = customPayload ? (customPayload.totalPrincipal || remaining) : Math.max(numeric(form.loanPrincipal || form.loanRemaining), remaining);
@@ -2061,9 +2076,19 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
       interestRate: customPayload?.interestRate !== undefined ? customPayload.interestRate : numeric(form.loanRate),
       emiDay: clampDay(customPayload?.emiDay !== undefined ? customPayload.emiDay : numeric(form.loanDay || 5)),
       status: 'Active',
+      ...(customPayload?.tenureMonths ? { tenureMonths: customPayload.tenureMonths } : {}),
+      startDate: customPayload?.startDate || today(),
     };
+    const credit = customPayload?.creditToBalance
+      ? { id: uid(), date: today(), title: `Loan received - ${name}`, amount: principal, category: 'Income', type: 'income' as TxType, paymentMethod: 'NetBanking', notes: 'Loan amount paid into my account' }
+      : null;
+    if (credit) {
+      deletedIdsRef.current.delete(credit.id);
+      syncItemToCloud('transactions', credit);
+    }
     patch(current => ({
       loans: [newLoan, ...current.loans],
+      ...(credit ? { transactions: [credit, ...current.transactions] } : {}),
     }));
     setForm(current => ({ ...current, loanName: '', loanLender: '', loanRemaining: '', loanPrincipal: '', loanEmi: '', loanRate: '', loanDay: '' }));
     showToast({
@@ -2073,17 +2098,75 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     });
   }
 
+  /** What an EMI of `amount` does to a loan: with a rate, only the principal part reduces the balance. */
+  function emiEffect(loan: Loan, amount: number) {
+    const rate = Number(loan.interestRate) || 0;
+    const split = rate > 0 ? emiSplit(loan.remainingAmount, rate, amount) : { interest: 0, principal: Math.min(loan.remainingAmount, amount) };
+    const remaining = Math.max(0, loan.remainingAmount - split.principal);
+    return { split, remaining, paidOff: remaining <= 0 };
+  }
+
   function payEmi(loan: Loan) {
-    const paid = Math.min(loan.remainingAmount, loan.monthlyEmi || loan.remainingAmount);
+    const rate = Number(loan.interestRate) || 0;
+    const balanceWithInterest = loan.remainingAmount + (rate > 0 ? Math.round((loan.remainingAmount * rate) / 1200) : 0);
+    const paid = Math.min(balanceWithInterest, loan.monthlyEmi || loan.remainingAmount);
+    const { split, remaining, paidOff } = emiEffect(loan, paid);
     patch(current => ({
-      loans: current.loans.map(l => l.id === loan.id ? { ...l, remainingAmount: Math.max(0, l.remainingAmount - paid), status: l.remainingAmount - paid <= 0 ? 'Paid Off' : 'Active' } : l),
-      transactions: [{ id: uid(), date: today(), title: `EMI - ${loan.name}`, amount: paid, category: 'EMI', type: 'emi', paymentMethod: 'Auto-Debit' }, ...current.transactions],
+      loans: current.loans.map(l => l.id === loan.id ? { ...l, remainingAmount: remaining, status: paidOff ? 'Paid Off' : 'Active' } : l),
+      transactions: [{ id: uid(), date: today(), title: `EMI - ${loan.name}`, amount: paid, category: 'EMI', type: 'emi', paymentMethod: 'Auto-Debit', notes: split.interest ? `Interest ${money(split.interest, state.currency)} · principal ${money(split.principal, state.currency)}` : undefined }, ...current.transactions],
     }));
     showToast({
-      title: 'EMI Paid',
-      message: `Recorded ${money(paid, state.currency)} payment for ${loan.name}`,
+      title: paidOff ? 'Loan paid off 🎉' : 'EMI Paid',
+      message: split.interest
+        ? `${money(paid, state.currency)} for ${loan.name}: ${money(split.interest, state.currency)} interest + ${money(split.principal, state.currency)} principal`
+        : `Recorded ${money(paid, state.currency)} payment for ${loan.name}`,
       type: 'success',
     });
+  }
+
+  /** EMI entries typed or spoken in Quick add reduce the loan they pay. */
+  function recordEmiPayments(entries: Transaction[]) {
+    const emis = entries.filter(tx => tx.type === 'emi');
+    if (!emis.length) return;
+    const notes: string[] = [];
+    let loans = state.loans;
+    for (const tx of emis) {
+      const loan = loanForEmi(tx, loans);
+      if (!loan) continue;
+      const { split, remaining, paidOff } = emiEffect(loan, tx.amount);
+      loans = loans.map(l => (l.id === loan.id ? { ...l, remainingAmount: remaining, status: paidOff ? 'Paid Off' : 'Active' } : l));
+      notes.push(`${loan.name}: ${money(split.principal, state.currency)} off the loan, ${money(remaining, state.currency)} left`);
+    }
+    if (!notes.length) return;
+    patch({ loans });
+    setTimeout(() => showToast({ title: 'EMI recorded', message: notes.join(' · '), type: 'success', duration: 3000 }), 1700);
+  }
+
+  /**
+   * Udhar in Quick add / voice ("lent 2000 to Rahul", "amit se 1000 udhar liya", "rahul returned
+   * 500") becomes an udhar record or a repayment of the open one, which also makes the ledger entry.
+   * Returns the entries that were not udhar.
+   */
+  function applyDebtActions(entries: Transaction[]): Transaction[] {
+    const rest: Transaction[] = [];
+    for (const tx of entries) {
+      const act = detectDebtAction(tx.notes || tx.title) ?? detectDebtAction(tx.title);
+      if (!act) {
+        rest.push(tx);
+        continue;
+      }
+      if (act.action === 'lent' || act.action === 'borrowed') {
+        addDebt({ personName: act.person, type: act.action, amount: tx.amount });
+        continue;
+      }
+      const open = debtForRepayment(act, state.debts);
+      if (open) {
+        settleDebt(open.id, tx.amount);
+        continue;
+      }
+      rest.push(tx);
+    }
+    return rest;
   }
 
   function removeLoan(id: string) {

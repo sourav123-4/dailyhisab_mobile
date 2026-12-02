@@ -1,3 +1,5 @@
+import { formatRecordDate, localDateISO } from '../utils/date';
+import { emiFor, loanPlan } from '../utils/loanMath';
 import React, { useMemo, useState } from 'react';
 import {
   Alert,
@@ -33,7 +35,7 @@ export const LoansScreen = React.memo(function LoansScreen({
   form: any;
   setForm: (form: any) => void;
   patch?: HisabPatch;
-  addLoan: (payload?: Partial<Loan>) => void;
+  addLoan: (payload?: Partial<Loan> & { creditToBalance?: boolean }) => void;
   payEmi: (loan: Loan) => void;
   removeLoan: (id: string) => void;
 }) {
@@ -62,8 +64,10 @@ export const LoansScreen = React.memo(function LoansScreen({
     principal: '',
     remaining: '',
     monthlyEmi: '',
-    interestRate: '0',
+    interestRate: '',
     emiDay: '5',
+    tenureMonths: '',
+    credit: false,
   });
 
   const openAddModal = () => {
@@ -74,8 +78,10 @@ export const LoansScreen = React.memo(function LoansScreen({
       principal: '',
       remaining: '',
       monthlyEmi: '',
-      interestRate: '0',
+      interestRate: '',
       emiDay: '5',
+      tenureMonths: '',
+      credit: false,
     });
     setAddModalVisible(true);
   };
@@ -106,6 +112,7 @@ export const LoansScreen = React.memo(function LoansScreen({
                 remainingAmount: rem,
                 monthlyEmi: emi,
                 interestRate: parseFloat(loanForm.interestRate) || 0,
+                tenureMonths: Math.round(parseFloat(loanForm.tenureMonths) || 0) || undefined,
                 emiDay: Math.min(31, Math.max(1, day)),
                 // A balance was entered (rem > 0 is required above), so the loan is open again.
                 status: 'Active',
@@ -121,7 +128,9 @@ export const LoansScreen = React.memo(function LoansScreen({
         remainingAmount: rem,
         monthlyEmi: emi,
         interestRate: parseFloat(loanForm.interestRate) || 0,
+        tenureMonths: Math.round(parseFloat(loanForm.tenureMonths) || 0) || undefined,
         emiDay: Math.min(31, Math.max(1, day)),
+        creditToBalance: loanForm.credit,
       });
     }
 
@@ -605,6 +614,18 @@ export const LoansScreen = React.memo(function LoansScreen({
                     </View>
                   </View>
 
+                  {(() => {
+                    // EMIs left, payoff date and interest still to pay
+                    const plan = active ? loanPlan(loan, localDateISO()) : null;
+                    if (!plan) return null;
+                    return (
+                      <Text style={[styles.loanPlanLine, { color: theme.muted }]} numberOfLines={2}>
+                        {plan.emisLeft} EMIs left · paid off {formatRecordDate(plan.payoffDate).label}
+                        {Number(loan.interestRate) > 0 ? ` · ${money(plan.interestLeft, state.currency)} interest to go` : ''}
+                      </Text>
+                    );
+                  })()}
+
                   {/* Repayment Progress Bar */}
                   <View style={styles.repaymentProgressBox}>
                     <View style={styles.repaymentProgressTrack}>
@@ -911,6 +932,91 @@ export const LoansScreen = React.memo(function LoansScreen({
                   </View>
                 </View>
 
+                {/* Interest rate and tenure: the EMI, payoff date and interest are worked out */}
+                <View style={styles.twoColsRow}>
+                  <View style={{ flex: 1 }}>
+                    <Field
+                      label="Interest rate (% a year)"
+                      value={loanForm.interestRate}
+                      onChangeText={v => setLoanForm({ ...loanForm, interestRate: v })}
+                      placeholder="e.g. 10.5"
+                      keyboardType="decimal-pad"
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Field
+                      label="Tenure left (months)"
+                      value={loanForm.tenureMonths}
+                      onChangeText={v => setLoanForm({ ...loanForm, tenureMonths: v })}
+                      placeholder="e.g. 60"
+                      keyboardType="number-pad"
+                    />
+                  </View>
+                </View>
+                {(() => {
+                  const bal = parseFloat(loanForm.remaining) || 0;
+                  const rate = parseFloat(loanForm.interestRate) || 0;
+                  const tenure = Math.round(parseFloat(loanForm.tenureMonths) || 0);
+                  const suggested = bal > 0 && tenure > 0 ? Math.round(emiFor(bal, rate, tenure)) : 0;
+                  const emi = parseFloat(loanForm.monthlyEmi) || 0;
+                  const plan = loanPlan(
+                    { id: 'preview', name: loanForm.name, lender: loanForm.lender, totalPrincipal: bal, remainingAmount: bal, monthlyEmi: emi, interestRate: rate, emiDay: parseInt(loanForm.emiDay, 10) || 5, status: 'Active' },
+                    localDateISO(),
+                  );
+                  const tooSmall = bal > 0 && emi > 0 && rate > 0 && emi <= (bal * rate) / 1200;
+                  return (
+                    <>
+                      {suggested > 0 && Math.abs(suggested - emi) >= 1 ? (
+                        <TouchableOpacity
+                          onPress={() => setLoanForm({ ...loanForm, monthlyEmi: String(suggested) })}
+                          style={[styles.emiSuggest, { backgroundColor: theme.primarySoft, borderColor: theme.primary }]}
+                          activeOpacity={0.8}
+                        >
+                          <Text style={[styles.emiSuggestText, { color: theme.primary }]}>
+                            Use EMI {money(suggested, state.currency)} ({tenure} months at {rate}%) ›
+                          </Text>
+                        </TouchableOpacity>
+                      ) : null}
+                      {tooSmall ? (
+                        <Text style={[styles.emiWarn, { color: theme.danger }]}>This EMI does not cover the monthly interest, so the loan would never close.</Text>
+                      ) : plan ? (
+                        <View style={[styles.planBox, { backgroundColor: theme.surfaceAlt, borderColor: theme.borderSoft }]}>
+                          <Text style={[styles.planTitle, { color: theme.text }]}>
+                            {plan.emisLeft} EMIs left · paid off {formatRecordDate(plan.payoffDate).label}
+                          </Text>
+                          <Text style={[styles.planSub, { color: theme.muted }]}>
+                            {rate > 0
+                              ? `Interest still to pay ${money(plan.interestLeft, state.currency)} · next EMI: ${money(plan.next.interest, state.currency)} interest + ${money(plan.next.principal, state.currency)} principal`
+                              : 'No interest entered: the whole EMI reduces the loan.'}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </>
+                  );
+                })()}
+
+                {!editingLoanId ? (
+                  <TouchableOpacity
+                    onPress={() => setLoanForm({ ...loanForm, credit: !loanForm.credit })}
+                    activeOpacity={0.8}
+                    accessibilityRole="switch"
+                    accessibilityState={{ checked: loanForm.credit }}
+                    style={[styles.creditRow, { backgroundColor: loanForm.credit ? theme.successSoft : theme.surfaceAlt, borderColor: loanForm.credit ? theme.success : theme.borderSoft }]}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.planTitle, { color: theme.text }]}>Loan amount paid into my account</Text>
+                      <Text style={[styles.planSub, { color: theme.muted }]}>
+                        {loanForm.credit
+                          ? 'The loan amount is added to your balance today (personal loans).'
+                          : 'Off: the money went to a seller or bank (home, car, gold loans).'}
+                      </Text>
+                    </View>
+                    <View style={[styles.creditToggle, { backgroundColor: loanForm.credit ? theme.success : theme.border }]}>
+                      <View style={[styles.creditKnob, { alignSelf: loanForm.credit ? 'flex-end' : 'flex-start' }]} />
+                    </View>
+                  </TouchableOpacity>
+                ) : null}
+
                 <View style={{ marginTop: 16, marginBottom: 24 }}>
                   <Button
                     label="Save Loan Account"
@@ -927,6 +1033,16 @@ export const LoansScreen = React.memo(function LoansScreen({
 });
 
 const styles = StyleSheet.create({
+  emiSuggest: { borderWidth: 1, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12, marginTop: 10 },
+  emiSuggestText: { fontSize: 13, fontWeight: '800' },
+  emiWarn: { fontSize: 12, fontWeight: '700', marginTop: 10 },
+  planBox: { borderWidth: 1, borderRadius: 12, padding: 12, marginTop: 10 },
+  planTitle: { fontSize: 14, fontWeight: '800' },
+  planSub: { fontSize: 12, marginTop: 3, lineHeight: 16 },
+  loanPlanLine: { fontSize: 12, fontWeight: '700', marginTop: 6 },
+  creditRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 14, padding: 12, marginTop: 14 },
+  creditToggle: { width: 44, height: 26, borderRadius: 13, padding: 3, justifyContent: 'center' },
+  creditKnob: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#ffffff' },
   container: {
     gap: 14,
     paddingBottom: 24,
