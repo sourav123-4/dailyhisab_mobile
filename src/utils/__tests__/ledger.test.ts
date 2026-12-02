@@ -19,7 +19,7 @@ describe('summariseLedger', () => {
 
   it('totals each month exactly', () => {
     const nov = monthSummary(ledger, '2026-11');
-    expect(nov.totals).toEqual({ income: 50000, expense: 1200.3, investment: 3000, emi: 8500.5 });
+    expect(nov.totals).toEqual({ income: 50000, expense: 1200.3, investment: 3000, emi: 8500.5, transfer: 0, cardDeferred: 0 });
     expect(nov.expenseByCategory).toEqual({ Food: 0.3, Fuel: 1200 });
     expect(nov.byCard).toEqual({ card1: 1200 });
     expect(nov.count).toBe(6);
@@ -33,7 +33,7 @@ describe('summariseLedger', () => {
 
   it('returns zeros for a month with no entries', () => {
     const empty = monthSummary(ledger, '2025-01');
-    expect(empty.totals).toEqual({ income: 0, expense: 0, investment: 0, emi: 0 });
+    expect(empty.totals).toEqual({ income: 0, expense: 0, investment: 0, emi: 0, transfer: 0, cardDeferred: 0 });
     expect(empty.count).toBe(0);
   });
 

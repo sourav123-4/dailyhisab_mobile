@@ -1,5 +1,6 @@
 export type Tab = 'dashboard' | 'hisab' | 'loans' | 'invest' | 'salary' | 'debts' | 'planner' | 'budgets' | 'notifications';
-export type TxType = 'expense' | 'income' | 'investment' | 'emi';
+/** 'transfer': money moved, not spent, e.g. paying a credit card bill from the bank. */
+export type TxType = 'expense' | 'income' | 'investment' | 'emi' | 'transfer';
 export type DebtType = 'lent' | 'borrowed';
 export type DebtStatus = 'pending' | 'partially_paid' | 'settled';
 export type Frequency = 'monthly' | 'weekly' | 'yearly';
@@ -15,6 +16,8 @@ export type Transaction = {
   paymentMethod: string;
   notes?: string;
   linkedCreditCardId?: string;
+  /** For a credit card bill payment (type 'transfer'): the card it pays. */
+  cardPaymentFor?: string;
 };
 
 export type Loan = {
@@ -112,7 +115,10 @@ export type CreditCard = {
   limit: number;
   statementDay: number;
   dueDay: number;
+  /** Amount due when tracking started (duesSince); spends and payments after it are added and subtracted. */
   currentOutstanding: number;
+  /** Date (YYYY-MM-DD) from which the card's dues are tracked as a running balance. */
+  duesSince?: string;
 };
 
 export type SavingsGoal = {

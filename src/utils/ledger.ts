@@ -1,7 +1,12 @@
 import type { Transaction, TxType } from '../types';
 import { fromPaise, toPaise } from './money';
 
-export type TypeTotals = Record<TxType, number>;
+/**
+ * Totals per type, plus cardDeferred: spends charged to a credit card (net of card refunds) that
+ * have not left the bank yet. They count as spending but not as bank outflow until the card bill is
+ * paid (a 'transfer').
+ */
+export type TypeTotals = Record<TxType, number> & { cardDeferred: number };
 
 export type MonthSummary = {
   /** Totals per transaction type, in rupees. */
@@ -19,15 +24,19 @@ export type LedgerSummary = {
   months: Map<string, MonthSummary>;
 };
 
-const emptyPaise = (): Record<TxType, number> => ({ income: 0, expense: 0, investment: 0, emi: 0 });
+const emptyPaise = (): TypeTotals => ({ income: 0, expense: 0, investment: 0, emi: 0, transfer: 0, cardDeferred: 0 });
 
 /**
  * Single pass over every transaction producing all-time and per-month totals in exact paise.
  * Screens look values up in O(1) instead of filtering the whole ledger again and again.
  */
-export function summariseLedger(transactions: readonly Transaction[]): LedgerSummary {
+export function summariseLedger(
+  transactions: readonly Transaction[],
+  /** Card id → date its dues are tracked from; card spends on or after it do not leave the bank yet. */
+  cardsSince: Record<string, string> = {},
+): LedgerSummary {
   const allTime = emptyPaise();
-  type Acc = { totals: Record<TxType, number>; cat: Record<string, number>; card: Record<string, number>; count: number };
+  type Acc = { totals: TypeTotals; cat: Record<string, number>; card: Record<string, number>; count: number };
   const acc = new Map<string, Acc>();
 
   for (const tx of transactions) {
@@ -42,6 +51,12 @@ export function summariseLedger(transactions: readonly Transaction[]): LedgerSum
     }
     m.count += 1;
     m.totals[type] += paise;
+    const since = tx.linkedCreditCardId ? cardsSince[tx.linkedCreditCardId] : undefined;
+    if (since && (tx.date || '') >= since && type !== 'transfer') {
+      const deferred = type === 'income' ? -paise : paise; // a refund to the card lowers its dues
+      m.totals.cardDeferred += deferred;
+      allTime.cardDeferred += deferred;
+    }
     if (type === 'expense') m.cat[tx.category] = (m.cat[tx.category] || 0) + paise;
     if (tx.linkedCreditCardId) m.card[tx.linkedCreditCardId] = (m.card[tx.linkedCreditCardId] || 0) + paise;
   }
@@ -60,7 +75,7 @@ export function summariseLedger(transactions: readonly Transaction[]): LedgerSum
 }
 
 const EMPTY_MONTH: MonthSummary = Object.freeze({
-  totals: Object.freeze({ income: 0, expense: 0, investment: 0, emi: 0 }),
+  totals: Object.freeze({ income: 0, expense: 0, investment: 0, emi: 0, transfer: 0, cardDeferred: 0 }),
   expenseByCategory: Object.freeze({}),
   byCard: Object.freeze({}),
   count: 0,
@@ -69,6 +84,11 @@ const EMPTY_MONTH: MonthSummary = Object.freeze({
 export const monthSummary = (ledger: LedgerSummary, monthYear: string): MonthSummary =>
   ledger.months.get(monthYear) || EMPTY_MONTH;
 
-/** Income minus every outflow (expenses, investments, EMIs), exact to the paisa. */
+/**
+ * Money in the bank: income minus every outflow (expenses, investments, EMIs, card bill payments),
+ * with card spends not yet paid added back, exact to the paisa.
+ */
 export const netOf = (t: TypeTotals) =>
-  fromPaise(toPaise(t.income) - toPaise(t.expense) - toPaise(t.investment) - toPaise(t.emi));
+  fromPaise(
+    toPaise(t.income) - toPaise(t.expense) - toPaise(t.investment) - toPaise(t.emi) - toPaise(t.transfer || 0) + toPaise(t.cardDeferred || 0),
+  );

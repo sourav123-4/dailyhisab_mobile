@@ -18,6 +18,7 @@ import { AppIcon, IconName } from '../components/AppIcon';
 import { useHisabAction } from '../navigation/HisabAppContext';
 import { confirmDelete } from '../utils/confirm';
 import { useSheetBottomPadding } from '../components/useSheetBottomPadding';
+import { minimumDue } from '../utils/cardDues';
 
 type PlannerSection = 'calendar' | 'goals' | 'recurring' | 'cards' | 'split';
 
@@ -38,6 +39,7 @@ export const PlannerScreen = React.memo(function PlannerScreen({
   addCreditCard = () => undefined,
   removeCreditCard = () => undefined,
   recordCardPayment = () => undefined,
+  getCardDues = () => 0,
   addGoal = () => undefined,
   removeGoal = () => undefined,
   contributeGoal = () => undefined,
@@ -58,7 +60,8 @@ export const PlannerScreen = React.memo(function PlannerScreen({
   events?: BillCalendarEvent[];
   addCreditCard?: () => void;
   removeCreditCard?: (id: string) => void;
-  recordCardPayment?: (card: CreditCard) => void;
+  recordCardPayment?: (card: CreditCard, amount?: number) => void;
+  getCardDues?: (cardId: string) => number;
   addGoal?: () => void;
   removeGoal?: (id: string) => void;
   contributeGoal?: (goal: SavingsGoal) => void;
@@ -70,6 +73,9 @@ export const PlannerScreen = React.memo(function PlannerScreen({
   const [activeSection, setActiveSection] = useState<PlannerSection>('calendar');
   const [goalModalVisible, setGoalModalVisible] = useState(false);
   const [recModalVisible, setRecModalVisible] = useState(false);
+  // Card bill payment sheet: full dues, minimum due, or any amount
+  const [payCard, setPayCard] = useState<CreditCard | null>(null);
+  const [payAmount, setPayAmount] = useState('');
   const [cardModalVisible, setCardModalVisible] = useState(false);
 
   React.useEffect(() => {
@@ -97,8 +103,8 @@ export const PlannerScreen = React.memo(function PlannerScreen({
   }, [state.savingsGoals]);
 
   const totalCardOutstanding = useMemo(() => {
-    return state.creditCards.reduce((sum, c) => sum + c.currentOutstanding + getCreditCardSpend(c.id), 0);
-  }, [state.creditCards, getCreditCardSpend]);
+    return state.creditCards.reduce((sum, c) => sum + getCardDues(c.id), 0);
+  }, [state.creditCards, getCardDues]);
 
   const pendingEventsCount = events.filter(e => e.status !== 'paid').length;
   const activeGoalsCount = state.savingsGoals.filter(g => g.status === 'active').length;
@@ -646,7 +652,7 @@ export const PlannerScreen = React.memo(function PlannerScreen({
             {state.creditCards.length ? (
               state.creditCards.map(card => {
                 const spend = getCreditCardSpend(card.id);
-                const totalDue = card.currentOutstanding + spend;
+                const totalDue = getCardDues(card.id);
                 const limit = card.limit || Math.max(totalDue, 1);
                 const usedPct = Math.min(100, Math.round((totalDue / limit) * 100));
                 const availableLimit = Math.max(0, limit - totalDue);
@@ -707,13 +713,17 @@ export const PlannerScreen = React.memo(function PlannerScreen({
                     {/* Actions */}
                     <View style={styles.cardActionsRow}>
                       <TouchableOpacity
-                        onPress={() => recordCardPayment(card)}
+                        onPress={() => {
+                          setPayCard(card);
+                          setPayAmount(String(Math.round(totalDue)));
+                        }}
+                        disabled={!(totalDue > 0)}
                         activeOpacity={0.8}
-                        style={[styles.quickActionBtn, { backgroundColor: theme.successSoft, borderColor: theme.success }]}
+                        style={[styles.quickActionBtn, { backgroundColor: theme.successSoft, borderColor: theme.success, opacity: totalDue > 0 ? 1 : 0.5 }]}
                       >
                         <AppIcon name="check" size={13} color={theme.success} />
                         <Text style={[styles.quickActionText, { color: theme.success }]}>
-                          Pay Due ({money(totalDue, state.currency)})
+                          {totalDue > 0 ? `Pay bill (${money(totalDue, state.currency)})` : 'Nothing due'}
                         </Text>
                       </TouchableOpacity>
 
@@ -966,6 +976,71 @@ export const PlannerScreen = React.memo(function PlannerScreen({
       </Modal>
 
       {/* Add Credit Card Modal */}
+      <Modal visible={!!payCard} transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={() => setPayCard(null)}>
+        <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0} style={styles.modalRoot}>
+          <Pressable style={styles.modalBackdrop} onPress={() => setPayCard(null)} />
+          {payCard ? (() => {
+            const dues = getCardDues(payCard.id);
+            const minDue = minimumDue(dues);
+            const amt = Number(payAmount.replace(/[^0-9.]/g, '')) || 0;
+            return (
+              <View style={[styles.modalSheet, { paddingBottom: sheetBottomPadding, backgroundColor: theme.surface, borderColor: theme.border }]}>
+                <View style={[styles.modalHandle, { backgroundColor: theme.border }]} />
+                <View style={styles.modalHead}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.modalTitle, { color: theme.text }]}>Pay {payCard.name}</Text>
+                    <Text style={[styles.modalSub, { color: theme.muted }]}>
+                      {money(dues, state.currency)} due · paid from your bank balance, not counted as new spending
+                    </Text>
+                  </View>
+                  <TouchableOpacity onPress={() => setPayCard(null)} activeOpacity={0.8} style={[styles.modalClose, { backgroundColor: theme.surfaceAlt, borderColor: theme.border }]}>
+                    <AppIcon name="close" size={14} color={theme.text} />
+                  </TouchableOpacity>
+                </View>
+                <View style={styles.modalContent}>
+                  <View style={styles.payChips}>
+                    {[
+                      { label: 'Full due', value: dues },
+                      { label: 'Minimum due', value: minDue },
+                    ].map(opt => {
+                      const on = Math.round(amt) === Math.round(opt.value);
+                      return (
+                        <TouchableOpacity
+                          key={opt.label}
+                          onPress={() => setPayAmount(String(Math.round(opt.value)))}
+                          style={[styles.payChip, { backgroundColor: on ? theme.primarySoft : theme.surfaceAlt, borderColor: on ? theme.primary : theme.borderSoft }]}
+                          activeOpacity={0.8}
+                        >
+                          <Text style={[styles.payChipLabel, { color: theme.muted }]}>{opt.label}</Text>
+                          <Text style={[styles.payChipValue, { color: theme.text }]}>{money(opt.value, state.currency)}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                  <Field label="Amount to pay" value={payAmount} onChangeText={setPayAmount} placeholder="Any amount" keyboardType="numeric" />
+                  {amt > 0 && amt < dues ? (
+                    <Text style={[styles.payNote, { color: theme.warning }]}>
+                      {money(dues - amt, state.currency)} will still be due. Interest may apply on what is left.
+                    </Text>
+                  ) : null}
+                  <View style={{ marginTop: 12 }}>
+                    <Button
+                      label={amt > 0 ? `Pay ${money(amt, state.currency)}` : 'Enter an amount'}
+                      icon="check"
+                      onPress={() => {
+                        if (!(amt > 0)) return;
+                        recordCardPayment(payCard, amt);
+                        setPayCard(null);
+                      }}
+                    />
+                  </View>
+                </View>
+              </View>
+            );
+          })() : null}
+        </KeyboardAvoidingView>
+      </Modal>
+
       <Modal visible={cardModalVisible} transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={() => setCardModalVisible(false)}>
         <KeyboardAvoidingView
           behavior="padding"
@@ -1680,6 +1755,11 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   modalTitle: { fontSize: 18, fontWeight: '900' },
+  payChips: { flexDirection: 'row', gap: 10, marginBottom: 12 },
+  payChip: { flex: 1, borderWidth: 1, borderRadius: 14, padding: 12 },
+  payChipLabel: { fontSize: 12, fontWeight: '700' },
+  payChipValue: { fontSize: 17, fontWeight: '800', marginTop: 2 },
+  payNote: { fontSize: 12, fontWeight: '700', marginTop: 8 },
   modalSub: { fontSize: 12, fontWeight: '600', marginTop: 2 },
   modalClose: {
     alignItems: 'center',

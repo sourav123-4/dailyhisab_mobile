@@ -68,6 +68,8 @@ export const DashboardScreen = React.memo(function DashboardScreen({
     allTimeBalance?: number;
     totalMoney?: number;
     goalsSaved?: number;
+    /** Everything the credit cards owe now. */
+    cardDue?: number;
   };
   categories: string[];
   quickText: string;
@@ -140,7 +142,11 @@ export const DashboardScreen = React.memo(function DashboardScreen({
     return fromPaise(paise);
   }, [ledger, currentMonth]);
 
-  const moneyAvailableThisCycle = previousMonthCarryover + monthIncome - monthTotalExpenses - (metrics.totalInvestments || 0);
+  // Money that is truly yours to spend: what is in the bank (past months carried in + this month's
+  // bank in/out, where card spends wait for the bill payment) minus what the credit cards owe.
+  const cardDuesTotal = metrics.cardDue || 0;
+  const monthBankNet = netOf(monthSummary(ledger, currentMonth).totals);
+  const moneyAvailableThisCycle = previousMonthCarryover + monthBankNet - cardDuesTotal;
 
   const totalInvestedAmount = metrics.portfolio || 0;
   const monthInvested = metrics.totalInvestments || 0;
@@ -449,8 +455,14 @@ export const DashboardScreen = React.memo(function DashboardScreen({
           {money(moneyAvailableThisCycle, state.currency)}
         </Text>
         <Text style={styles.wSub} numberOfLines={1}>
-          Carried in {money(previousMonthCarryover, state.currency)} · Balance {money(exactCurrentBalance, state.currency)}
+          Carried in {money(previousMonthCarryover, state.currency)} · Bank {money(exactCurrentBalance, state.currency)}
         </Text>
+        {cardDuesTotal > 0 ? (
+          <TouchableOpacity onPress={() => onOpenTab?.('planner')} activeOpacity={0.8} style={styles.wDues}>
+            <AppIcon name="trading" size={12} color="#FDA4AF" />
+            <Text style={styles.wDuesText}>Card dues {money(cardDuesTotal, state.currency)} · taken off above ›</Text>
+          </TouchableOpacity>
+        ) : null}
 
         <View style={styles.wStats}>
           {([
@@ -1267,11 +1279,11 @@ export const DashboardScreen = React.memo(function DashboardScreen({
                         style={[
                           styles.ledgerAmountText,
                           {
-                            color: visual.amountColor,
+                            color: tx.type === 'transfer' ? theme.primary : visual.amountColor,
                           },
                         ]}
                       >
-                        {isIncome ? '+' : '-'}
+                        {isIncome ? '+' : tx.type === 'transfer' ? '⇄ ' : '-'}
                         {money(tx.amount, state.currency)}
                       </Text>
 
@@ -1622,6 +1634,8 @@ const styles = StyleSheet.create({
   wLabel: { color: 'rgba(255,255,255,0.75)', fontSize: 13, fontWeight: '600' },
   wAmount: { color: '#ffffff', fontSize: 36, fontWeight: '800', letterSpacing: -1, marginTop: 2, fontVariant: ['tabular-nums'] },
   wSub: { color: 'rgba(255,255,255,0.65)', fontSize: 12, fontWeight: '500', marginTop: 2 },
+  wDues: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  wDuesText: { color: '#ffffff', fontSize: 12, fontWeight: '700' },
   wStats: {
     flexDirection: 'row',
     gap: 8,

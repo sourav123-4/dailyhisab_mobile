@@ -1,3 +1,4 @@
+import { cardDues } from '../utils/cardDues';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Switch,
@@ -175,11 +176,12 @@ export const NotificationsScreen = React.memo(function NotificationsScreen({
 
       // 6. Credit Card Bill Alerts
       (state.creditCards || []).forEach((card) => {
-        if (Number(card.currentOutstanding || 0) > 0) {
+        const dues = cardDues(card, state.transactions || []);
+        if (dues > 0) {
           list.push({
             id: `cc-bill-${card.id}`,
             title: `${card.bank} ${card.name} Due`,
-            description: `${formatCurrency(card.currentOutstanding, currency)} current statement balance. Payment due on ${card.dueDay || 20}th.`,
+            description: `${formatCurrency(dues, currency)} to pay. Payment due on ${card.dueDay || 20}th.`,
             category: 'card',
             time: 'Payment Due',
             isRead: false,

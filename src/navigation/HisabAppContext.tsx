@@ -88,6 +88,8 @@ import { dueRecurringEntries } from '../utils/recurringAuto';
 import { budgetCrossings } from '../utils/budgetAlerts';
 import { detectInvestmentKind, holdingChangeForEntry, RD_CATEGORY } from '../utils/investmentEntry';
 import { depositInfo } from '../utils/depositMath';
+import { cardDues, startCardTracking } from '../utils/cardDues';
+import { detectCardEntry } from '../utils/cardEntry';
 import { emiSplit } from '../utils/loanMath';
 import { debtForRepayment, detectDebtAction, loanForEmi } from '../utils/debtEntry';
 import { useTodayISO } from '../hooks/useTodayISO';
@@ -264,7 +266,9 @@ export type HisabAppContextType = {
   billCalendarEvents: BillCalendarEvent[];
   addCreditCard: (customPayload?: Partial<CreditCard>) => void;
   removeCreditCard: (id: string) => void;
-  recordCardPayment: (card: CreditCard) => void;
+  recordCardPayment: (card: CreditCard, amount?: number) => void;
+  /** What a card owes now (running balance). */
+  getCardDues: (cardId: string) => number;
   addGoal: (customPayload?: Partial<SavingsGoal>) => void;
   removeGoal: (id: string) => void;
   contributeGoal: (goal: SavingsGoal) => void;
@@ -1297,7 +1301,20 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
   }, [loaded, localOnly, networkOnline, cloudOwnerReady, cloudHydrated, state]);
 
   // One exact (paise) pass over the whole ledger; every total below is an O(1) lookup into it.
-  const ledger = useMemo(() => summariseLedger(state.transactions), [state.transactions]);
+  // Card spends since each card's tracking date do not leave the bank until the bill is paid.
+  const cardsSince = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const c of state.creditCards || []) if (c.duesSince) map[c.id] = c.duesSince;
+    return map;
+  }, [state.creditCards]);
+  const ledger = useMemo(() => summariseLedger(state.transactions, cardsSince), [state.transactions, cardsSince]);
+  /** What each card owes now: opening dues + spends since − refunds − bill payments. */
+  const cardDuesMap = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const c of state.creditCards || []) map[c.id] = cardDues(c, state.transactions);
+    return map;
+  }, [state.creditCards, state.transactions]);
+  const getCardDues = useCallback((cardId: string) => cardDuesMap[cardId] || 0, [cardDuesMap]);
 
   const txs = useMemo(() => {
     return state.transactions
@@ -1335,10 +1352,10 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
       sip: sumBy(state.investments, i => i.monthlySip),
       emiDue: sumBy(activeLoans, l => l.monthlyEmi),
       outstanding: sumBy(activeLoans, l => l.remainingAmount),
-      cardDue: sumBy(state.creditCards, c => (Number(c.currentOutstanding) || 0) + getCreditCardSpend(c.id)),
+      cardDue: sumBy(state.creditCards, c => cardDuesMap[c.id] || 0),
       net: netOf(month),
     };
-  }, [ledger, currentMonth, state.investments, state.savingsGoals, state.loans, state.creditCards, getCreditCardSpend]);
+  }, [ledger, currentMonth, state.investments, state.savingsGoals, state.loans, state.creditCards, cardDuesMap]);
 
   const monthlyInsights = useMemo<FinanceInsight[]>(() => {
     const insights: FinanceInsight[] = [];
@@ -1523,11 +1540,12 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
       return;
     }
     setQuickText('');
-    const finalEntries = applyDebtActions(asInvestmentEntries(entries));
+    const { entries: finalEntries, ask } = applyCardEntries(applyDebtActions(asInvestmentEntries(entries)));
     if (!finalEntries.length) return;
     addTransactions(finalEntries, `${finalEntries.length} hisab ${finalEntries.length > 1 ? 'entries' : 'entry'} saved`);
     recordHoldings(finalEntries);
     recordEmiPayments(finalEntries);
+    if (ask.length) setTimeout(() => askWhichCard(ask), 400);
   }
 
   function saveManual(): boolean {
@@ -1772,12 +1790,13 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
 
   const confirmVoiceEntries = useCallback((entries: Transaction[]) => {
     if (!entries || entries.length === 0) return;
-    const finalEntries = applyDebtActions(asInvestmentEntries(entries));
+    const { entries: finalEntries, ask } = applyCardEntries(applyDebtActions(asInvestmentEntries(entries)));
     if (finalEntries.length) {
       const total = sumBy(finalEntries, tx => tx.amount);
       addTransactions(finalEntries, `Added ${finalEntries.length} ${finalEntries.length === 1 ? 'entry' : 'entries'} (${money(total, state.currency)})`);
       recordHoldings(finalEntries);
       recordEmiPayments(finalEntries);
+      if (ask.length) setTimeout(() => askWhichCard(ask), 400);
     }
     setVoiceModalOpen(false);
     setTranscribedText('');
@@ -2124,6 +2143,61 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     });
   }
 
+  /**
+   * Credit card spends and bill payments in Quick add / voice: a spend is linked to its card (it
+   * adds to the card's dues, not to the bank outflow); a bill payment becomes a transfer to the card.
+   * Entries whose card is not clear are returned in `ask`, to choose the card after saving.
+   */
+  function applyCardEntries(entries: Transaction[]): { entries: Transaction[]; ask: { id: string; kind: 'spend' | 'payment'; title: string }[] } {
+    const ask: { id: string; kind: 'spend' | 'payment'; title: string }[] = [];
+    const out = entries.map(tx => {
+      const hit = detectCardEntry(tx.notes || tx.title, state.creditCards || []);
+      if (!hit) return tx;
+      const card = hit.cardId ? state.creditCards.find(c => c.id === hit.cardId) : undefined;
+      if (hit.kind === 'payment') {
+        if (!card) ask.push({ id: tx.id, kind: 'payment', title: tx.title });
+        return {
+          ...tx,
+          type: 'transfer' as TxType,
+          category: 'Card Payment',
+          paymentMethod: 'NetBanking',
+          title: card ? `Card payment - ${card.name}` : 'Card payment',
+          ...(card ? { cardPaymentFor: card.id } : {}),
+        };
+      }
+      if (!card) ask.push({ id: tx.id, kind: 'spend', title: tx.title });
+      return { ...tx, paymentMethod: 'Credit Card', ...(card ? { linkedCreditCardId: card.id } : {}) };
+    });
+    return { entries: out, ask };
+  }
+
+  /** Asks which card an entry belongs to, then links it (spend) or points the payment at it. */
+  function askWhichCard(items: { id: string; kind: 'spend' | 'payment'; title: string }[]) {
+    const cards = (state.creditCards || []).slice(0, 3);
+    const next = items[0];
+    if (!next || !cards.length) return;
+    Alert.alert(
+      next.kind === 'payment' ? 'Which card did you pay?' : 'Which card was it?',
+      `"${next.title}"`,
+      [
+        ...cards.map(card => ({
+          text: card.bank ? `${card.bank} ${card.name}`.slice(0, 24) : card.name,
+          onPress: () => {
+            patch(current => ({
+              transactions: current.transactions.map(tx => (tx.id !== next.id
+                ? tx
+                : next.kind === 'payment'
+                  ? { ...tx, cardPaymentFor: card.id, title: `Card payment - ${card.name}` }
+                  : { ...tx, linkedCreditCardId: card.id })),
+            }));
+            askWhichCard(items.slice(1));
+          },
+        })),
+        { text: 'Skip', style: 'cancel' as const, onPress: () => askWhichCard(items.slice(1)) },
+      ],
+    );
+  }
+
   /** EMI entries typed or spoken in Quick add reduce the loan they pay. */
   function recordEmiPayments(entries: Transaction[]) {
     const emis = entries.filter(tx => tx.type === 'emi');
@@ -2338,6 +2412,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
         statementDay: clampDay(numeric(form.cardStatement || 1)),
         dueDay: clampDay(numeric(form.cardDue || 20)),
         currentOutstanding: numeric(form.cardOutstanding),
+        duesSince: today(),
       }, ...current.creditCards],
     }));
     setForm(current => ({ ...current, cardName: '', cardBank: '', cardLimit: '', cardOutstanding: '', cardStatement: '', cardDue: '' }));
@@ -2348,16 +2423,22 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     });
   }
 
-  function recordCardPayment(card: CreditCard) {
-    const amount = card.currentOutstanding + getCreditCardSpend(card.id);
-    if (!amount) return Alert.alert('No card due', 'No outstanding amount found for this card.');
-    patch(current => ({
-      creditCards: current.creditCards.map(item => item.id === card.id ? { ...item, currentOutstanding: 0 } : item),
-      transactions: [{ id: uid(), date: today(), title: `Credit card payment - ${card.name}`, amount, category: 'Bills', type: 'expense', paymentMethod: 'NetBanking' }, ...current.transactions],
-    }));
+  /**
+   * Pays a card bill from the bank: a transfer, so the bank balance and the card's dues go down
+   * together and the spending is not counted a second time. Without an amount, pays all dues.
+   */
+  function recordCardPayment(card: CreditCard, amountArg?: number) {
+    const dues = cardDuesMap[card.id] || 0;
+    const amount = Math.round((amountArg ?? dues) * 100) / 100;
+    if (!(amount > 0)) return Alert.alert('No card due', 'Nothing is due on this card right now.');
+    const entry: Transaction = { id: uid(), date: today(), title: `Card payment - ${card.name}`, amount, category: 'Card Payment', type: 'transfer', paymentMethod: 'NetBanking', cardPaymentFor: card.id };
+    deletedIdsRef.current.delete(entry.id);
+    syncItemToCloud('transactions', entry);
+    patch(current => ({ transactions: [entry, ...current.transactions] }));
+    const left = Math.max(0, dues - amount);
     showToast({
-      title: 'Payment Recorded',
-      message: `Recorded ${money(amount, state.currency)} for ${card.name}`,
+      title: 'Card payment recorded',
+      message: `${money(amount, state.currency)} paid to ${card.name}${left > 0 ? ` · ${money(left, state.currency)} still due` : ' · nothing due'}`,
       type: 'success',
     });
   }
@@ -2821,6 +2902,14 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
 
   const todayISO = useTodayISO();
 
+  // Cards saved before dues were a running balance start one today, carrying over what was due.
+  useEffect(() => {
+    if (!loaded) return;
+    const next = startCardTracking(state.creditCards || [], state.transactions, todayISO);
+    if (next) patch({ creditCards: next });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, state.creditCards]);
+
   // FD / RD values grow with interest: once a day, set each one's value to today's value (and mark
   // it matured on its maturity date), so totals, the home screen and reports include the interest.
   useEffect(() => {
@@ -3050,6 +3139,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     addCreditCard,
     removeCreditCard,
     recordCardPayment,
+    getCardDues,
     addGoal,
     removeGoal,
     contributeGoal,

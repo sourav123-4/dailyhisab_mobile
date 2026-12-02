@@ -9,7 +9,7 @@ const esc = (value: unknown) =>
 const amount = (rupees: number, currency: string) =>
   `${esc(currency)}&nbsp;${(Math.round((rupees || 0) * 100) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
-const TYPE_LABEL: Record<string, string> = { income: 'Income', expense: 'Expense', investment: 'Investment', emi: 'EMI' };
+const TYPE_LABEL: Record<string, string> = { income: 'Income', expense: 'Expense', investment: 'Investment', emi: 'EMI', transfer: 'Card payment' };
 
 export type MonthReportInput = {
   monthYear: string;

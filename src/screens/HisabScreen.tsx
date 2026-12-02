@@ -29,6 +29,20 @@ function getCategoryVisual(category: string, type: string, isDark: boolean) {
     category?.toLowerCase() === 'income' ||
     category?.toLowerCase() === 'salary';
 
+  // A credit card bill paid from the bank: money moved, not spent.
+  if (type === 'transfer') {
+    return {
+      icon: 'exchange',
+      emoji: '💳',
+      bg: isDark ? '#16213A' : '#EEF2FF',
+      color: isDark ? '#A5B4FC' : '#4F46E5',
+      border: isDark ? '#312E81' : '#C7D2FE',
+      pillBg: isDark ? '#1E1B4B' : '#E0E7FF',
+      pillColor: isDark ? '#C7D2FE' : '#3730A3',
+      amountColor: isDark ? '#A5B4FC' : '#4F46E5',
+    };
+  }
+
   if (isIncome) {
     return {
       icon: 'income',
@@ -288,7 +302,7 @@ const TransactionRowCard = React.memo(function TransactionRowCard({
               },
             ]}
           >
-            {isIncome ? '+' : '-'}
+            {isIncome ? '+' : tx.type === 'transfer' ? '⇄ ' : '-'}
             {money(tx.amount, currency)}
           </Text>
 

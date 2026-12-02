@@ -189,6 +189,7 @@ function renderHisabTabScreen(app: HisabAppContextType, tab: Tab, openHisabTab: 
           addCreditCard={app.addCreditCard}
           removeCreditCard={app.removeCreditCard}
           recordCardPayment={app.recordCardPayment}
+          getCardDues={app.getCardDues}
           addGoal={app.addGoal}
           removeGoal={app.removeGoal}
           contributeGoal={app.contributeGoal}

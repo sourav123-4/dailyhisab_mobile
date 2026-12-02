@@ -1,3 +1,4 @@
+import { cardDues } from './cardDues';
 import type { HisabState } from '../types';
 import { isLoanActive } from './loans';
 
@@ -105,9 +106,10 @@ export function buildReminderPlan(state: HisabState, now: Date = new Date()): Pl
   }
 
   for (const card of state.creditCards || []) {
-    if (!(card.currentOutstanding > 0) || !card.dueDay) continue;
+    const dues = cardDues(card, state.transactions || []);
+    if (!(dues > 0) || !card.dueDay) continue;
     for (const due of monthlyDueDates(card.dueDay, now, horizonEnd)) {
-      const amt = fmt(card.currentOutstanding, currency);
+      const amt = fmt(dues, currency);
       push(`card:${card.id}:${monthKey(due)}`, due, `Card bill · ${card.name}`,
         `${amt} outstanding on your ${card.bank || ''} card is due tomorrow. Pay to avoid interest.`.replace('  ', ' '),
         `${amt} card payment is due today.`, 'planner');
