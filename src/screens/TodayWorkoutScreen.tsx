@@ -1,3 +1,4 @@
+import { RoutinesCard } from '../components/RoutinesCard';
 import { Deferred } from '../components/Deferred';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -216,6 +217,9 @@ export const TodayWorkoutScreen = ({ navigation }: any) => {
             );
           })}
         </View>
+
+        {/* The person's own routines, with today's as a checklist */}
+        <RoutinesCard onOpenWorkout={() => navigation.navigate('ActiveWorkout')} />
 
         {/* Plan card */}
         <View style={[styles.planCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>

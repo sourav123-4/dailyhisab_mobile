@@ -211,3 +211,27 @@ export interface FoodMealLog {
   detectedItems?: string[];
   source?: 'ai_vision' | 'ai_text' | 'preset' | 'manual';
 }
+
+/** A workout the person put together: exercises in order, a target for each, and the days it is for. */
+export interface Routine {
+  id: string;
+  name: string;
+  exerciseIds: string[];
+  /** Sets × reps per exercise id. */
+  targets: Record<string, { sets: number; reps: number }>;
+  /** Days of the week it is planned for (0 = Sun … 6 = Sat). */
+  days: number[];
+  createdAt: string;
+  /** Set when deleted: kept as a marker so a backup copy on another phone does not bring it back. */
+  deletedAt?: string;
+}
+
+/** A day's checkpoint for a routine: exercises ticked off, and whether the day was marked done. */
+export interface DayCheck {
+  /** `${date}|${routineId}` */
+  id: string;
+  date: string;
+  routineId: string;
+  done: string[];
+  completed: boolean;
+}
