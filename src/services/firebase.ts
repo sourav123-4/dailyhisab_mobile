@@ -70,6 +70,21 @@ function createReactNativePersistence(storage: typeof AsyncStorage) {
   };
 }
 
+// Firebase sign-in requests go through React Native's XMLHttpRequest (whatwg-fetch), the network
+// path Firebase has always used on React Native. Expo's native global fetch (SDK 54+) failed these
+// requests with auth/network-request-failed on some Wi-Fi networks, leaving sign-in stuck.
+try {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const xhr = require('whatwg-fetch');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  // The React Native build directly: Metro resolves '@firebase/auth/internal' to the web build, whose
+  // FetchProvider is a separate copy that the app's auth instance never reads.
+  const { FetchProvider } = require('@firebase/auth/dist/rn/internal.js');
+  if (xhr?.fetch && FetchProvider?.initialize) FetchProvider.initialize(xhr.fetch, xhr.Headers, xhr.Response);
+} catch (fetchErr) {
+  console.warn('Firebase fetch provider not set:', fetchErr);
+}
+
 let authInstance: any = null;
 if (app) {
   try {
@@ -130,6 +145,9 @@ export function cleanAuthError(err: any): string {
   }
   if (code.includes('invalid-email') || message.includes('invalid-email')) {
     return 'Please enter a valid email address.';
+  }
+  if (code.includes('auth/timeout') || message.includes('Sign-in timeout')) {
+    return 'Sign-in is taking too long. Check your internet (try switching Wi-Fi off or on) and tap the button again.';
   }
   if (code.includes('network-request-failed') || message.includes('network-request-failed')) {
     return 'Network connection error. Check your internet or tap "Offline local mode" below.';

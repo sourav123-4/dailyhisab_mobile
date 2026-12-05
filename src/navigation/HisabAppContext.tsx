@@ -2731,6 +2731,8 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
         type: 'success',
       });
     } catch (err) {
+      // Shown in the debugger console: the exact code tells Google, Play Services and Firebase errors apart.
+      console.warn('Google sign-in failed:', (err as any)?.code, (err as any)?.message);
       if (isErrorWithCode(err)) {
         if (err.code === statusCodes.SIGN_IN_CANCELLED || err.code === statusCodes.IN_PROGRESS) return;
         if (err.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
