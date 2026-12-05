@@ -10,9 +10,9 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { TouchableOpacity } from './Touchable';
 import { KeyboardAvoidingView } from './KeyboardAvoidingView';
 import * as ImagePicker from 'expo-image-picker';
 import { CameraView, useCameraPermissions, scanFromURLAsync } from 'expo-camera';

@@ -4,7 +4,6 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
   ScrollView,
   TextInput,
   Image,
@@ -14,6 +13,7 @@ import {
   Easing,
   Keyboard,
 } from 'react-native';
+import { TouchableOpacity } from './Touchable';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useFitnessApp } from '../navigation/FitnessAppContext';
@@ -36,6 +36,7 @@ import {
   FoodAnalysisResult,
   PresetFoodMeal,
 } from '../services/nutritionAiService';
+import { clockTime } from '../utils/fastFormat';
 
 interface FoodScannerModalProps {
   visible: boolean;
@@ -454,7 +455,7 @@ export const FoodScannerModal: React.FC<FoodScannerModalProps> = ({
       const today = localDateISO();
       const date = logDate && logDate < today ? logDate : today;
       // A meal added to an earlier day gets no clock time: the time it is entered is not when it was eaten.
-      const timestamp = date === today ? new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+      const timestamp = date === today ? clockTime() : '';
       await logMeal({ ...details, date, timestamp });
     }
     handleClose();

@@ -1,3 +1,4 @@
+import { groupIN } from './fastFormat';
 /**
  * Money helpers. Amounts are stored as rupees (numbers) for compatibility with existing local and
  * cloud records, but every sum and split is done in integer paise so totals never drift
@@ -62,4 +63,4 @@ export function parseAmount(value: string | number | undefined | null): number {
 
 /** "₹ 1,23,456" style formatting (Indian grouping), whole rupees. */
 export const formatMoney = (rupees: number, currency = '₹') =>
-  `${currency} ${Math.round(rupees || 0).toLocaleString('en-IN')}`;
+  `${currency} ${groupIN(rupees)}`;

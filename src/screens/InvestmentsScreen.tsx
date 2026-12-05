@@ -1,3 +1,4 @@
+import { Deferred } from '../components/Deferred';
 import { depositInfo } from '../utils/depositMath';
 import { FD_CATEGORY, PPF_CATEGORY, RD_CATEGORY } from '../utils/investmentEntry';
 import React, { useMemo, useState } from 'react';
@@ -10,9 +11,9 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { TouchableOpacity } from '../components/Touchable';
 import { KeyboardAvoidingView } from '../components/KeyboardAvoidingView';
 import { Button, Field, money } from '../components/UI';
 import { AppIcon } from '../components/AppIcon';
@@ -733,6 +734,8 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
         )}
       </View>
 
+      {/* Lists draw a frame after the page opens, so opening it is instant. */}
+      <Deferred minHeight={320}>
       {/* 4. TAB CONTENT 1: HOLDINGS LIST */}
       {activeSubTab === 'holdings' && (
         <View style={styles.listContainer}>
@@ -1244,6 +1247,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
         </View>
       )}
 
+      </Deferred>
       {/* 8. ADD / EDIT INVESTMENT MODAL BOTTOM SHEET */}
       <Modal
         visible={addModalVisible}

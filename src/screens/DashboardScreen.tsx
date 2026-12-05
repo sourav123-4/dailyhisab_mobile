@@ -1,4 +1,7 @@
 import { SpendDonut } from '../components/SpendDonut';
+import { Deferred } from '../components/Deferred';
+
+const DONUT_SIZE = 150;
 import { DailyActivityChart } from '../components/DailyActivityChart';
 import React, { useMemo, useState } from 'react';
 import {
@@ -12,9 +15,9 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { TouchableOpacity } from '../components/Touchable';
 import { AppIcon, IconName } from '../components/AppIcon';
 import { money } from '../components/UI';
 import { useAppTheme } from '../theme/appTheme';
@@ -27,6 +30,7 @@ import { formatMonthLabel, formatRecordDate, localDateISO } from '../utils/date'
 import { useSheetBottomPadding } from '../components/useSheetBottomPadding';
 import { shareMonthReport } from '../services/shareMonthReport';
 import { WellthTodayCard } from '../components/WellthTodayCard';
+import { cmpStr } from '../utils/fastFormat';
 
 export const DashboardScreen = React.memo(function DashboardScreen({
   state,
@@ -122,8 +126,8 @@ export const DashboardScreen = React.memo(function DashboardScreen({
     return [...state.transactions].sort((a, b) => {
       const dateA = a.date || '';
       const dateB = b.date || '';
-      if (dateB !== dateA) return dateB.localeCompare(dateA);
-      return String(b.id || '').localeCompare(String(a.id || ''));
+      if (dateB !== dateA) return dateA < dateB ? 1 : -1;
+      return cmpStr(String(b.id || ''), String(a.id || ''));
     });
   }, [state.transactions]);
 
@@ -421,7 +425,6 @@ export const DashboardScreen = React.memo(function DashboardScreen({
       // ignore
     }
   };
-
   return (
     <View style={styles.screenContainer}>
       {/* 1. WELLTH BALANCE CARD: the month at a glance */}
@@ -972,7 +975,10 @@ export const DashboardScreen = React.memo(function DashboardScreen({
       </View>
 
       {/* Day-by-day activity for the month */}
-      <DailyActivityChart transactions={monthTxs} month={currentMonth} currency={state.currency} onOpenDay={onSelectDay} />
+      {/* Below the fold: drawn a frame after the page opens, so it never delays opening Home. */}
+      <Deferred minHeight={280}>
+        <DailyActivityChart transactions={monthTxs} month={currentMonth} currency={state.currency} onOpenDay={onSelectDay} />
+      </Deferred>
 
       {/* 5. EXPENSES BY CATEGORY */}
       <View
@@ -999,6 +1005,7 @@ export const DashboardScreen = React.memo(function DashboardScreen({
           onPress={() => onSelectCategory ? onSelectCategory('all') : onOpenTab?.('hisab')}
           style={styles.donutStageWrapper}
         >
+          <Deferred minHeight={DONUT_SIZE}>
           <SpendDonut
             segments={categoryData.map(item => ({
               key: item.category,
@@ -1011,6 +1018,7 @@ export const DashboardScreen = React.memo(function DashboardScreen({
             textColor={theme.text}
             subtleColor={theme.subtle}
           />
+          </Deferred>
         </TouchableOpacity>
 
         {/* Category Legend & Values */}

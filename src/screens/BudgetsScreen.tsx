@@ -9,9 +9,9 @@ import {
   Switch,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { TouchableOpacity } from '../components/Touchable';
 import { KeyboardAvoidingView } from '../components/KeyboardAvoidingView';
 import { Button, money } from '../components/UI';
 import { CreditCard, HisabPatch, HisabState, SavingsGoal, Transaction } from '../types';

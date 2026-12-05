@@ -9,9 +9,9 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { TouchableOpacity } from './Touchable';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ModuleItem, Tab } from '../types';
@@ -90,11 +90,19 @@ export const AppDrawer = React.memo(function AppDrawer({
   const { setAppMode } = useAppMode();
   const insets = useSafeAreaInsets();
   const progress = useRef(new Animated.Value(isOpen ? 1 : 0)).current;
+  // Built once, shortly after the app opens, and then kept (hidden off-screen while closed), so
+  // opening it is only the slide animation instead of building every row first.
   const [mounted, setMounted] = useState(isOpen);
 
   if (isOpen && !mounted) {
     setMounted(true);
   }
+
+  useEffect(() => {
+    if (mounted) return;
+    const timer = setTimeout(() => setMounted(true), 1500);
+    return () => clearTimeout(timer);
+  }, [mounted]);
 
   useEffect(() => {
     const animation = Animated.timing(progress, {
@@ -103,9 +111,7 @@ export const AppDrawer = React.memo(function AppDrawer({
       easing: isOpen ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic),
       useNativeDriver: true,
     });
-    animation.start(() => {
-      if (!isOpen) setMounted(false);
-    });
+    animation.start();
     return () => animation.stop();
   }, [isOpen, progress]);
 

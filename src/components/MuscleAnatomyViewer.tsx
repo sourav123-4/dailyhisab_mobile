@@ -2,14 +2,15 @@ import React, { useState } from 'react';
 import {
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { TouchableOpacity } from './Touchable';
 import { MuscleGroup } from '../types/fitness';
 import { MUSCLE_GROUPS_META, EXERCISES_DATABASE } from '../data/exercisesData';
 import { useAppTheme } from '../theme/appTheme';
 import { ExerciseVideoPlayer } from './ExerciseVideoPlayer';
 import { MuscleBodyMap, muscleTargetsForGroup } from './MuscleBodyMap';
+import { Deferred } from './Deferred';
 
 interface MuscleAnatomyViewerProps {
   selectedMuscle: MuscleGroup;
@@ -98,7 +99,10 @@ export const MuscleAnatomyViewer: React.FC<MuscleAnatomyViewerProps> = ({
       {/* Main Viewport Display: 3D Human Video or Map */}
       {viewMode === 'motion' ? (
         <View style={styles.motionStage}>
-          <ExerciseVideoPlayer exercise={representativeExercise} compact />
+          {/* The video player is costly to set up: started a frame after the page opens. */}
+          <Deferred>
+            <ExerciseVideoPlayer exercise={representativeExercise} compact />
+          </Deferred>
         </View>
       ) : (
         <View style={styles.mapStage}>

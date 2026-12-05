@@ -2,9 +2,9 @@ import React from 'react';
 import {
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { TouchableOpacity } from './Touchable';
 import { Exercise } from '../types/fitness';
 import { MUSCLE_GROUPS_META } from '../data/exercisesData';
 import { ExerciseThumb } from './ExerciseThumb';

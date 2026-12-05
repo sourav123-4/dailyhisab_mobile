@@ -6,12 +6,13 @@ import { EXERCISE_VIDEO_LOOKUP } from '../data/exerciseVideoLookup';
 import { fetchExerciseMedia } from '../services/aiProxy';
 import { photoDemoFrames } from '../data/exercisePhotoDemos';
 import { MuscleBodyThumb, muscleTargetsFor } from './MuscleBodyMap';
+import { Deferred } from './Deferred';
 
 /**
  * Picture of an exercise: the ExerciseDB still (signed in), else its demo photo, else the bundled thumbnail, else a
  * body map with the worked muscles highlighted. Used wherever an exercise is listed.
  */
-export function ExerciseThumb({ exercise, width, height }: { exercise: Exercise; width: number; height: number }) {
+export const ExerciseThumb = React.memo(function ExerciseThumb({ exercise, width, height }: { exercise: Exercise; width: number; height: number }) {
   const theme = useAppTheme();
   const targets = useMemo(() => muscleTargetsFor(exercise), [exercise]);
   const [remote, setRemote] = useState<string | null>(null);
@@ -39,11 +40,14 @@ export function ExerciseThumb({ exercise, width, height }: { exercise: Exercise;
       {uri ? (
         <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => setFailed(true)} />
       ) : (
-        <MuscleBodyThumb primary={targets.primary} secondary={targets.secondary} scale={Math.min(width, height) / 400} />
+        // The body map has many shapes: drawn a frame after the card, so lists open quickly.
+        <Deferred minHeight={height}>
+          <MuscleBodyThumb primary={targets.primary} secondary={targets.secondary} scale={Math.min(width, height) / 400} />
+        </Deferred>
       )}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   box: {

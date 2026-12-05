@@ -1,13 +1,13 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   RefreshControl,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { TouchableOpacity } from '../components/Touchable';
 import { useFitnessApp } from '../navigation/FitnessAppContext';
 import { useAppMode } from '../navigation/AppModeContext';
 import { useAppTheme } from '../theme/appTheme';
@@ -68,9 +68,27 @@ export const ExerciseExplorerScreen = () => {
     return matchesMuscle && matchesEquip && matchesSearch;
   });
 
+  // Stable handlers, so the visible cards are not redrawn on every keystroke in search.
+  const openExercise = useCallback((item: Exercise) => {
+    setActiveHighlightPart(undefined);
+    setActiveExerciseModal(item);
+  }, []);
+  const hasWorkout = !!activeWorkout;
+  const addRef = useRef(addExerciseToActiveWorkout);
+  useEffect(() => {
+    addRef.current = addExerciseToActiveWorkout;
+  });
+  const quickAdd = useMemo(
+    () => (hasWorkout ? (item: Exercise) => addRef.current(item.id) : undefined),
+    [hasWorkout],
+  );
+  const renderExercise = useCallback(
+    ({ item }: { item: Exercise }) => <ExerciseRow exercise={item} onOpen={openExercise} onQuickAdd={quickAdd} />,
+    [openExercise, quickAdd],
+  );
+
   const currentBreakdownParts = ALL_MUSCLE_PARTS_BREAKDOWN[selectedMuscle] || [];
   const currentCategory = muscleCategories.find((c) => c.id === selectedMuscle) || muscleCategories[0];
-
   return (
     <View style={[styles.container, { backgroundColor: theme.bg }]}>
       <FlatList
@@ -78,6 +96,10 @@ export const ExerciseExplorerScreen = () => {
         keyExtractor={(item) => item.id}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.listContent}
+        // A few cards with the page; the rest as the list scrolls.
+        initialNumToRender={4}
+        maxToRenderPerBatch={4}
+        windowSize={7}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
@@ -268,20 +290,7 @@ export const ExerciseExplorerScreen = () => {
             </View>
           </View>
         }
-        renderItem={({ item }) => (
-          <ExerciseVisualCard
-            exercise={item}
-            onPress={() => {
-              setActiveHighlightPart(undefined);
-              setActiveExerciseModal(item);
-            }}
-            onQuickAdd={
-              activeWorkout
-                ? () => addExerciseToActiveWorkout(item.id)
-                : undefined
-            }
-          />
-        )}
+        renderItem={renderExercise}
       />
 
       {/* Exercise Detail Popup */}
@@ -299,6 +308,24 @@ export const ExerciseExplorerScreen = () => {
     </View>
   );
 };
+
+const ExerciseRow = React.memo(function ExerciseRow({
+  exercise,
+  onOpen,
+  onQuickAdd,
+}: {
+  exercise: Exercise;
+  onOpen: (item: Exercise) => void;
+  onQuickAdd?: (item: Exercise) => void;
+}) {
+  return (
+    <ExerciseVisualCard
+      exercise={exercise}
+      onPress={() => onOpen(exercise)}
+      onQuickAdd={onQuickAdd ? () => onQuickAdd(exercise) : undefined}
+    />
+  );
+});
 
 const styles = StyleSheet.create({
   container: {

@@ -1,5 +1,7 @@
+import { Deferred } from '../components/Deferred';
 import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { TouchableOpacity } from '../components/Touchable';
 import { useFitnessApp } from '../navigation/FitnessAppContext';
 import { useAppTheme } from '../theme/appTheme';
 import { MUSCLE_GROUPS_META } from '../data/exercisesData';
@@ -20,6 +22,7 @@ import { formatRecordDate, localDateISO } from '../utils/date';
 import { useTodayISO } from '../hooks/useTodayISO';
 import { waterOn } from '../utils/water';
 import { WellthTodayCard } from '../components/WellthTodayCard';
+import { cmpStr } from '../utils/fastFormat';
 
 const DAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const WATER_STEP_ML = 250;
@@ -64,6 +67,11 @@ export const TodayWorkoutScreen = ({ navigation }: any) => {
   const [foodScannerVisible, setFoodScannerVisible] = useState(false);
   const [planVisible, setPlanVisible] = useState(false);
   const [setupVisible, setSetupVisible] = useState(false);
+  // Which pop-ups have been opened at least once (they are built then, not when Today opens).
+  const [opened, setOpened] = useState({ scanner: false, plan: false, setup: false });
+  if ((foodScannerVisible && !opened.scanner) || (planVisible && !opened.plan) || (setupVisible && !opened.setup)) {
+    setOpened({ scanner: opened.scanner || foodScannerVisible, plan: opened.plan || planVisible, setup: opened.setup || setupVisible });
+  }
 
   // Straight after onboarding, open the plan builder once.
   useEffect(() => {
@@ -99,7 +107,7 @@ export const TodayWorkoutScreen = ({ navigation }: any) => {
       ).length,
     };
   }, [completed, weekDates, weeklySplit, profile.planStartDate]);
-  const recentWorkouts = useMemo(() => [...completed].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3), [completed]);
+  const recentWorkouts = useMemo(() => [...completed].sort((a, b) => cmpStr(b.date, a.date)).slice(0, 3), [completed]);
   const trainedToday = weekStats.trainedDates.has(todayISO);
 
   const waterToday = waterOn(profile, todayISO);
@@ -278,6 +286,8 @@ export const TodayWorkoutScreen = ({ navigation }: any) => {
           ))}
         </View>
 
+        {/* Below the top of the screen: drawn a frame after Today opens. */}
+        <Deferred minHeight={600}>
         {/* Training: this week vs the plan */}
         {hasPlan ? <TrainingInsightCard weeklySplit={weeklySplit} workoutHistory={workoutHistory} planStartDate={profile.planStartDate} /> : null}
 
@@ -369,6 +379,7 @@ export const TodayWorkoutScreen = ({ navigation }: any) => {
             </View>
           ))
         )}
+        </Deferred>
       </ScrollView>
 
       <VoiceWorkoutModal
@@ -378,9 +389,10 @@ export const TodayWorkoutScreen = ({ navigation }: any) => {
         onParsedWeight={logWeight}
       />
 
-      <FoodScannerModal visible={foodScannerVisible} onClose={() => setFoodScannerVisible(false)} />
-      <MuscleGainPlanModal visible={planVisible} onClose={() => setPlanVisible(false)} />
-      <WorkoutSetupModal visible={setupVisible} onClose={() => setSetupVisible(false)} />
+      {/* Built the first time each is opened (then kept, so closing still animates). */}
+      {opened.scanner || foodScannerVisible ? <FoodScannerModal visible={foodScannerVisible} onClose={() => setFoodScannerVisible(false)} /> : null}
+      {opened.plan || planVisible ? <MuscleGainPlanModal visible={planVisible} onClose={() => setPlanVisible(false)} /> : null}
+      {opened.setup || setupVisible ? <WorkoutSetupModal visible={setupVisible} onClose={() => setSetupVisible(false)} /> : null}
 
       {selectedExercise ? (
         <ExerciseDetailModal visible exercise={selectedExercise} onClose={() => setSelectedExercise(null)} />

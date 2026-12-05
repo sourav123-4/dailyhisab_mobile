@@ -2,9 +2,9 @@ import React from 'react';
 import {
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { TouchableOpacity } from './Touchable';
 import { ModuleItem, Tab } from '../types';
 import { useAppTheme } from '../theme/appTheme';
 import { AppIcon } from './AppIcon';

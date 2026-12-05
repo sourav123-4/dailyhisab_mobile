@@ -32,6 +32,7 @@ import { AppDrawer } from '../components/AppDrawer';
 import { ProfileModal } from '../components/ProfileModal';
 import { BottomTabBar } from '../components/BottomTabBar';
 import { PageTransition } from '../components/PageTransition';
+import { Freeze } from 'react-freeze';
 
 const bottomTabs: BottomTabItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: '📊' },
@@ -288,6 +289,10 @@ export function HisabScreenFrame({ navigation, tab }: { navigation: HisabScreenF
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const mainScrollRef = useRef<ScrollView>(null);
+  // Pages stay mounted after their first visit (hidden and frozen while away), so going back to
+  // one is instant instead of building it again from scratch.
+  const [visited, setVisited] = useState<Tab[]>([tab]);
+  if (!visited.includes(tab)) setVisited([...visited, tab]);
 
   useEffect(() => {
     mainScrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -424,7 +429,15 @@ export function HisabScreenFrame({ navigation, tab }: { navigation: HisabScreenF
             />
           }
         >
-          {app.isLocked ? null : <PageTransition pageKey={tab}>{renderHisabTabScreen(app, tab, openHisabTab)}</PageTransition>}
+          {app.isLocked ? null : (
+            <PageTransition pageKey={tab}>
+              {(visited.includes(tab) ? visited : [...visited, tab]).map(t => (
+                <Freeze key={t} freeze={t !== tab}>
+                  <View style={t === tab ? undefined : styles.hiddenPage}>{renderHisabTabScreen(app, t, openHisabTab)}</View>
+                </Freeze>
+              ))}
+            </PageTransition>
+          )}
         </ScrollView>
         <AppDrawer
           isOpen={drawerOpen}
@@ -448,7 +461,11 @@ export function HisabScreenFrame({ navigation, tab }: { navigation: HisabScreenF
           onSaveProfile={app.saveProfile}
           onChangePassword={app.changePassword}
         />
-        {app.activeModalOpen || profileOpen || app.voiceModalOpen || app.phonePeModalOpen || drawerOpen ? null : (
+        {/* Hidden (not removed) while something covers the screen, so it does not rebuild each time. */}
+        <View
+          style={app.activeModalOpen || profileOpen || app.voiceModalOpen || app.phonePeModalOpen || drawerOpen ? styles.hiddenPage : StyleSheet.absoluteFill}
+          pointerEvents="box-none"
+        >
           <BottomTabBar
             activeTab={tab}
             bottomTabs={bottomTabs}
@@ -456,13 +473,14 @@ export function HisabScreenFrame({ navigation, tab }: { navigation: HisabScreenF
             onOpenTab={openBottomTab}
             onActionPress={handleVoiceAction}
           />
-        )}
+        </View>
       </KeyboardAvoidingView>
     </AppThemeProvider>
   );
 }
 
 const styles = StyleSheet.create({
+  hiddenPage: { display: 'none' },
   app: { flex: 1 },
   headerChrome: {
     borderBottomWidth: 1,

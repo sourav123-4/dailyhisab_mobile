@@ -9,13 +9,14 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { TouchableOpacity } from './Touchable';
 import { useAppTheme } from '../theme/appTheme';
 import { AppIcon } from './AppIcon';
 import { Transaction } from '../types';
 import { useSheetBottomPadding } from './useSheetBottomPadding';
+import { groupIN } from '../utils/fastFormat';
 
 interface VoiceAssistantModalProps {
   visible: boolean;
@@ -285,7 +286,7 @@ export const VoiceAssistantModal = React.memo(function VoiceAssistantModal({
                           </View>
                           <View style={styles.entryAmountBox}>
                             <Text style={[styles.entryAmount, { color: badgeColor }]}>
-                              {isIncome ? '+' : '-'}{currency}{entry.amount.toLocaleString('en-IN')}
+                              {isIncome ? '+' : '-'}{currency}{groupIN(entry.amount, 3)}
                             </Text>
                             <View style={[styles.entryTypeTag, { backgroundColor: badgeBg }]}>
                               <Text style={[styles.entryTypeTagText, { color: badgeColor }]}>

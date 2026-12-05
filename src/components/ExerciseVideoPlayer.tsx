@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Animated, Image, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Animated, Image, Linking, StyleSheet, Text, View } from 'react-native';
+import { TouchableOpacity } from './Touchable';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Exercise } from '../types/fitness';
 import { useAppTheme } from '../theme/appTheme';

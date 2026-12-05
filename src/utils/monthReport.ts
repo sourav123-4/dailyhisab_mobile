@@ -2,12 +2,13 @@ import type { Transaction } from '../types';
 import { formatMonthLabel } from './date';
 import { monthSummary, netOf, summariseLedger } from './ledger';
 import { fromPaise, toPaise } from './money';
+import { cmpStr, groupIN } from './fastFormat';
 
 const esc = (value: unknown) =>
   String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!));
 
 const amount = (rupees: number, currency: string) =>
-  `${esc(currency)}&nbsp;${(Math.round((rupees || 0) * 100) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  `${esc(currency)}&nbsp;${groupIN(rupees || 0, 2)}`;
 
 const TYPE_LABEL: Record<string, string> = { income: 'Income', expense: 'Expense', investment: 'Investment', emi: 'EMI', transfer: 'Card payment' };
 
@@ -28,7 +29,7 @@ export function buildMonthReportHtml(input: MonthReportInput): string {
   const { monthYear, currency } = input;
   const txs = input.transactions
     .filter(t => (t.date || '').startsWith(monthYear))
-    .sort((a, b) => a.date.localeCompare(b.date));
+    .sort((a, b) => cmpStr(a.date, b.date));
   const m = monthSummary(summariseLedger(txs), monthYear);
   const net = netOf(m.totals);
   const expense = m.totals.expense;

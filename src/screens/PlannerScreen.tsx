@@ -1,3 +1,4 @@
+import { Deferred } from '../components/Deferred';
 import React, { useMemo, useState } from 'react';
 import {
   Alert,
@@ -7,9 +8,9 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { TouchableOpacity } from '../components/Touchable';
 import { KeyboardAvoidingView } from '../components/KeyboardAvoidingView';
 import { Button, Card, ChipRow, DatePickerField, Empty, Field, money } from '../components/UI';
 import { BillCalendarEvent, CreditCard, FinanceInsight, HisabPatch, HisabState, SavingsGoal } from '../types';
@@ -19,6 +20,7 @@ import { useHisabAction } from '../navigation/HisabAppContext';
 import { confirmDelete } from '../utils/confirm';
 import { useSheetBottomPadding } from '../components/useSheetBottomPadding';
 import { minimumDue } from '../utils/cardDues';
+import { shortMonth } from '../utils/fastFormat';
 
 type PlannerSection = 'calendar' | 'goals' | 'recurring' | 'cards' | 'split';
 
@@ -425,6 +427,8 @@ export const PlannerScreen = React.memo(function PlannerScreen({
       {/* 4. SUBTAB SECTIONS */}
       {/* ========================================================================= */}
 
+      {/* Lists draw a frame after the page opens, so opening it is instant. */}
+      <Deferred minHeight={320}>
       {/* --- SECTION 1: EMI CALENDAR --- */}
       {activeSection === 'calendar' && (
         <View style={styles.sectionContainer}>
@@ -454,7 +458,7 @@ export const PlannerScreen = React.memo(function PlannerScreen({
                 const statusColor = isPaid ? theme.success : isPending ? theme.warning : theme.danger;
 
                 const dayNum = event.date.split('-')[2] || '01';
-                const monthName = new Date(`${event.date}T00:00:00`).toLocaleString('en-US', { month: 'short' }).toUpperCase();
+                const monthName = shortMonth(event.date).toUpperCase();
 
                 return (
                   <View key={`${event.id}-${event.title}-${event.date}`} style={[styles.eventCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
@@ -967,6 +971,7 @@ export const PlannerScreen = React.memo(function PlannerScreen({
         </View>
       )}
 
+      </Deferred>
       {/* ========================================================================= */}
       {/* MODALS */}
       {/* ========================================================================= */}

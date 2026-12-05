@@ -1,5 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { TouchableOpacity } from './Touchable';
 import { useAppTheme } from '../theme/appTheme';
 import { PIN_LENGTH } from '../services/appLock';
 

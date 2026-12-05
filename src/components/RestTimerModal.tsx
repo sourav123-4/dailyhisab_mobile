@@ -4,9 +4,9 @@ import {
   Platform,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { TouchableOpacity } from './Touchable';
 import { useAppTheme } from '../theme/appTheme';
 import { useSheetBottomPadding } from './useSheetBottomPadding';
 

@@ -1,3 +1,4 @@
+import { Deferred } from '../components/Deferred';
 import React, { useState } from 'react';
 import {
   Alert,
@@ -9,9 +10,9 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { TouchableOpacity } from '../components/Touchable';
 import { KeyboardAvoidingView } from '../components/KeyboardAvoidingView';
 import { useFitnessApp } from '../navigation/FitnessAppContext';
 import { useAppMode } from '../navigation/AppModeContext';
@@ -28,6 +29,7 @@ import { dailyTargetsForGoal } from '../utils/musclePlan';
 import { useTodayISO } from '../hooks/useTodayISO';
 import { formatRecordDate, shiftDateISO } from '../utils/date';
 import { waterOn } from '../utils/water';
+import { longDate } from '../utils/fastFormat';
 
 /** How many days back the food log can be opened, to add a meal that was missed. */
 const MAX_FOOD_DAYS_BACK = 30;
@@ -319,6 +321,8 @@ export const WeightTrackerScreen = () => {
           </View>
         </View>
 
+        {/* Below the top of the screen: drawn a frame after the page opens. */}
+        <Deferred minHeight={800}>
         {/* Nutrition Plan Banner */}
         <TouchableOpacity
           activeOpacity={0.8}
@@ -670,7 +674,7 @@ export const WeightTrackerScreen = () => {
           >
             <View>
               <Text style={[styles.historyDate, { color: theme.text }]}>
-                {new Date(`${entry.date}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+                {longDate(entry.date)}
               </Text>
               <Text style={[styles.historyNotes, { color: theme.muted }]}>{entry.notes}</Text>
             </View>
@@ -699,6 +703,7 @@ export const WeightTrackerScreen = () => {
             </View>
           </View>
         ))}
+        </Deferred>
       </ScrollView>
 
       {/* Log Weight Modal */}

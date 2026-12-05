@@ -1,11 +1,12 @@
 import type { FoodMealLog } from '../types/fitness';
+import { cmpNatural, cmpStr } from './fastFormat';
 
 const mealKey = (m: Pick<FoodMealLog, 'name' | 'portion'>) =>
   `${(m.name || '').trim().toLowerCase()}|${(m.portion || '').trim().toLowerCase()}`;
 
 /** Newest first: later day first, then later id (ids carry the time they were created). */
 const newestFirst = (a: FoodMealLog, b: FoodMealLog) =>
-  b.date.localeCompare(a.date) || String(b.id).localeCompare(String(a.id), undefined, { numeric: true });
+  cmpStr(b.date, a.date) || cmpNatural(String(b.id), String(a.id));
 
 /**
  * The person's own recent meals, one per name and portion, newest first: a quick way to log the

@@ -112,6 +112,7 @@ import { useAppMode } from './AppModeContext';
 import { LedgerSummary, monthSummary, netOf, summariseLedger } from '../utils/ledger';
 import { formatMoney, parseAmount, splitEvenly, sumBy, toPaise, fromPaise } from '../utils/money';
 import { LOCAL_DATA_OWNER, scopedStorageKey, TITANFIT_STORAGE_KEYS } from '../services/dataOwner';
+import { cmpStr } from '../utils/fastFormat';
 
 const STORAGE_KEY = 'dailyhisab.mobile.state.v2';
 const oldStorageKey = 'dailyhisab.mobile.state.v1';
@@ -1317,8 +1318,8 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
       .sort((a, b) => {
         const dateA = a.date || '';
         const dateB = b.date || '';
-        if (dateB !== dateA) return dateB.localeCompare(dateA);
-        return String(b.id || '').localeCompare(String(a.id || ''));
+        if (dateB !== dateA) return dateA < dateB ? 1 : -1;
+        return cmpStr(String(b.id || ''), String(a.id || ''));
       });
   }, [state.transactions, currentMonth]);
 
@@ -1418,7 +1419,7 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
           : ('due' as const),
       }))
       .filter(event => event.amount > 0)
-      .sort((a, b) => a.date.localeCompare(b.date));
+      .sort((a, b) => cmpStr(a.date, b.date));
   }, [currentMonth, state.loans, txs]);
 
   function patch(patchValue: Partial<HisabState> | ((current: HisabState) => Partial<HisabState>)) {

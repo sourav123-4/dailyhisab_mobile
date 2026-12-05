@@ -10,9 +10,9 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { TouchableOpacity } from '../components/Touchable';
 import { KeyboardAvoidingView } from '../components/KeyboardAvoidingView';
 import { AppIcon } from '../components/AppIcon';
 import { Button, DatePickerField, Field, money, SelectField } from '../components/UI';
@@ -22,6 +22,7 @@ import { useHisabAction } from '../navigation/HisabAppContext';
 import { MonthSwitcher } from '../components/MonthSwitcher';
 import { formatRecordDate, localDateISO, localMonthISO } from '../utils/date';
 import { useSheetBottomPadding } from '../components/useSheetBottomPadding';
+import { cmpStr } from '../utils/fastFormat';
 
 function getCategoryVisual(category: string, type: string, isDark: boolean) {
   const isIncome =
@@ -476,8 +477,8 @@ export const HisabScreen = React.memo(function HisabScreen({
     return [...list].sort((a, b) => {
       const dateA = a.date || '';
       const dateB = b.date || '';
-      if (dateB !== dateA) return dateB.localeCompare(dateA);
-      return String(b.id || '').localeCompare(String(a.id || ''));
+      if (dateB !== dateA) return dateA < dateB ? 1 : -1;
+      return cmpStr(String(b.id || ''), String(a.id || ''));
     });
   }, [txs, state.transactions, startDate, endDate, searchQuery]);
   // Everything except the type filter: the summary cards show this scope (so they follow the
@@ -570,9 +571,28 @@ export const HisabScreen = React.memo(function HisabScreen({
   }, [scopedTxs, selectedType]);
 
   // Windowed rendering with instant 30-item chunking for 0ms render latency
-  const [displayLimit, setDisplayLimit] = useState(30);
-
+  // The first rows draw with the page; the rest follow a frame later, so opening Hisab is quick.
+  const [displayLimit, setDisplayLimit] = useState(6);
   useEffect(() => {
+    // 8 more rows per frame up to 30, so no single frame does much work.
+    if (displayLimit >= 30) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => setDisplayLimit(limit => (limit < 30 ? Math.min(30, limit + 8) : limit)), 0);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      if (timer) clearTimeout(timer);
+    };
+  }, [displayLimit]);
+
+  // A new filter or search starts from the top 30 again (not on first open, which draws step by step).
+  const filtersSeen = React.useRef(false);
+  useEffect(() => {
+    if (!filtersSeen.current) {
+      filtersSeen.current = true;
+      return;
+    }
     setDisplayLimit(30);
   }, [selectedCategory, selectedType, selectedPayment, startDate, endDate, minAmount, maxAmount, searchQuery]);
 
@@ -645,7 +665,6 @@ export const HisabScreen = React.memo(function HisabScreen({
   }, [state.currency, removeTransaction]);
 
   const currentMonthYear = currentMonth || localMonthISO();
-
   return (
     <View style={styles.container}>
       {/* 1. AI SMART QUICK ENTRY CARD - DEDICATED FULL-WIDTH PROPER INPUT */}
@@ -768,7 +787,6 @@ export const HisabScreen = React.memo(function HisabScreen({
       {shiftMonth && setMonth ? (
         <MonthSwitcher month={currentMonthYear} onShift={shiftMonth} onSelect={setMonth} />
       ) : null}
-
       {/* 2. TOP 3 KPI SUMMARY CARDS - CLEAN VERTICAL STACK & NO OVERLAP */}
       <View style={styles.kpiCardsRow}>
         {/* TOTAL MONTHLY EXPENSES */}
@@ -876,7 +894,6 @@ export const HisabScreen = React.memo(function HisabScreen({
           </Text>
         </TouchableOpacity>
       </View>
-
       {/* 3. SECTION HEADER & SEARCH + MODAL FILTER TRIGGER (CLEAN & CONCISE) */}
       <View
         style={[
@@ -1056,7 +1073,6 @@ export const HisabScreen = React.memo(function HisabScreen({
           </View>
         )}
       </View>
-
       {/* 4. TRANSACTION ITEMS (PAGINATED 10 AT A TIME WITH LOAD MORE) */}
       <View style={styles.transactionsListContainer}>
         {displayedTxs.length > 0 ? (
@@ -1153,7 +1169,6 @@ export const HisabScreen = React.memo(function HisabScreen({
           </View>
         )}
       </View>
-
       {/* 5. ALL-IN-ONE FILTER MODAL SHEET WITH CLEAN DROPDOWNS */}
       <Modal
         visible={filterModalVisible}
@@ -1529,7 +1544,6 @@ export const HisabScreen = React.memo(function HisabScreen({
           </View>
         </KeyboardAvoidingView>
       </Modal>
-
       {/* 6. MANUAL / EDIT TRANSACTION MODAL SHEET */}
       <Modal
         visible={manualModalVisible}

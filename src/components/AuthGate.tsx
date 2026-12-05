@@ -8,11 +8,11 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   TouchableWithoutFeedback,
   View,
   useWindowDimensions,
 } from 'react-native';
+import { TouchableOpacity } from './Touchable';
 import { KeyboardAvoidingView } from './KeyboardAvoidingView';
 import { AuthMode } from '../types';
 import { useAppTheme } from '../theme/appTheme';

@@ -1,6 +1,7 @@
 import { cardDues } from './cardDues';
 import type { HisabState } from '../types';
 import { isLoanActive } from './loans';
+import { groupIN } from './fastFormat';
 
 /** One phone notification to schedule. Pure data, so the plan can be unit-tested without a device. */
 export type PlannedReminder = {
@@ -20,7 +21,7 @@ export const HORIZON_DAYS = 62;
 const REMIND_HOUR = 9;
 
 const fmt = (amount: number, currency: string) =>
-  `${currency}${Math.round(Number(amount) || 0).toLocaleString('en-IN')}`;
+  `${currency}${groupIN(Number(amount) || 0)}`;
 
 const daysInMonth = (year: number, month0: number) => new Date(year, month0 + 1, 0).getDate();
 

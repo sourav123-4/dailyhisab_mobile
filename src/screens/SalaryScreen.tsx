@@ -1,3 +1,4 @@
+import { Deferred } from '../components/Deferred';
 import React, { useMemo, useState } from 'react';
 import {
   Modal,
@@ -7,9 +8,9 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { TouchableOpacity } from '../components/Touchable';
 import { KeyboardAvoidingView } from '../components/KeyboardAvoidingView';
 import { Button, Empty, Field, money, SegmentedRadio } from '../components/UI';
 import { AppIcon } from '../components/AppIcon';
@@ -19,6 +20,7 @@ import { AiQuickLine } from '../components/AiQuickLine';
 import { HisabState, SalaryRecord } from '../types';
 import { useHisabAction } from '../navigation/HisabAppContext';
 import { useSheetBottomPadding } from '../components/useSheetBottomPadding';
+import { cmpStr } from '../utils/fastFormat';
 
 type SalarySubTab = 'all' | 'credited' | 'pending' | 'tax';
 
@@ -98,7 +100,7 @@ export const SalaryScreen = React.memo(function SalaryScreen({
     return list.sort((a, b) => {
       if (a.status === 'pending' && b.status !== 'pending') return -1;
       if (a.status !== 'pending' && b.status === 'pending') return 1;
-      return String(b.monthYear || '').localeCompare(String(a.monthYear || ''));
+      return cmpStr(String(b.monthYear || ''), String(a.monthYear || ''));
     });
   }, [state.salary, activeTab, searchQuery]);
 
@@ -295,6 +297,8 @@ export const SalaryScreen = React.memo(function SalaryScreen({
 
       {/* ========================================================================= */}
       {/* 4. SUBTAB CONTENT */}
+      {/* Lists draw a frame after the page opens, so opening it is instant. */}
+      <Deferred minHeight={320}>
       {/* ========================================================================= */}
       {activeTab === 'tax' ? (
         <View style={styles.taxSection}>
@@ -400,6 +404,7 @@ export const SalaryScreen = React.memo(function SalaryScreen({
         </>
       )}
 
+      </Deferred>
       {/* ========================================================================= */}
       {/* 5. ADD SALARY MODAL */}
       {/* ========================================================================= */}

@@ -29,6 +29,7 @@ import { useAppMode } from './AppModeContext';
 import { onFitnessReminderTapped, syncFitnessReminders } from '../services/fitnessReminders';
 import { LOCAL_DATA_OWNER, scopedStorageKey, TITANFIT_STORAGE_KEYS } from '../services/dataOwner';
 import { readFromCloud, saveToCloud } from '../services/sync';
+import { cmpStr } from '../utils/fastFormat';
 
 interface FitnessContextType {
   profile: UserProfile;
@@ -166,7 +167,7 @@ function mergeById<T extends { id: string; date?: string }>(older: T[], newer: T
   const byId = new Map<string, T>();
   [...older, ...newer].forEach(item => item?.id && byId.set(item.id, item));
   const sortKey = (item: T) => `${item.date || ''}|${item.id}`;
-  const sorted = [...byId.values()].sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
+  const sorted = [...byId.values()].sort((a, b) => cmpStr(sortKey(a), sortKey(b)));
   return ascending ? sorted : sorted.reverse();
 }
 
@@ -524,7 +525,7 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
   /** All finished sets of an exercise in its most recent saved session. */
   const lastSessionSetsFor = (exerciseId: string): WorkoutSet[] => {
     // Newest day first; sessions synced from another phone may arrive in any order.
-    const byDate = [...workoutHistory].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const byDate = [...workoutHistory].sort((a, b) => cmpStr(b.date || '', a.date || ''));
     for (const session of byDate) {
       const done = session.exercises.find(e => e.exerciseId === exerciseId)?.sets.filter(s => s.isCompleted);
       if (done && done.length) return done;
@@ -956,7 +957,7 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
         totalVolumeKg: w.totalVolumeKg,
       })),
       weightTrend: [...weightHistory]
-        .sort((x, y) => String(y.date).localeCompare(String(x.date)))
+        .sort((x, y) => cmpStr(String(y.date), String(x.date)))
         .slice(0, 6)
         .map((w) => ({ date: String(w.date).slice(0, 10), weightKg: w.weightKg })),
     };

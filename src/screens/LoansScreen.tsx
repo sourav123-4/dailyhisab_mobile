@@ -1,3 +1,4 @@
+import { Deferred } from '../components/Deferred';
 import { formatRecordDate, localDateISO } from '../utils/date';
 import { emiFor, loanPlan } from '../utils/loanMath';
 import React, { useMemo, useState } from 'react';
@@ -10,9 +11,9 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { TouchableOpacity } from '../components/Touchable';
 import { KeyboardAvoidingView } from '../components/KeyboardAvoidingView';
 import { Button, Field, money } from '../components/UI';
 import { CreditCard, HisabPatch, HisabState, Loan } from '../types';
@@ -596,6 +597,8 @@ export const LoansScreen = React.memo(function LoansScreen({
         )}
       </View>
 
+      {/* Lists draw a frame after the page opens, so opening it is instant. */}
+      <Deferred minHeight={320}>
       {/* 4. TAB 1: LOAN CARDS LIST */}
       {activeSubTab === 'loans' && (
         <View style={styles.listContainer}>
@@ -893,6 +896,7 @@ export const LoansScreen = React.memo(function LoansScreen({
         </View>
       )}
 
+      </Deferred>
       {/* 7. ADD LOAN MODAL */}
       <Modal
         visible={addModalVisible}

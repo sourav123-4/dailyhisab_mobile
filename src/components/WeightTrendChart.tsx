@@ -7,6 +7,7 @@ import {
 } from 'react-native';
 import { WeightEntry, WeightGoal } from '../types/fitness';
 import { useAppTheme } from '../theme/appTheme';
+import { monthDay } from '../utils/fastFormat';
 
 interface WeightTrendChartProps {
   entries: WeightEntry[];
@@ -138,10 +139,7 @@ export const WeightTrendChart: React.FC<WeightTrendChartProps> = ({
           {displayEntries.map((entry, idx) => {
             const hPercent = ((entry.weightKg - minW) / range) * 100;
             const isLatest = idx === displayEntries.length - 1;
-            const dateStr = new Date(entry.date).toLocaleDateString('en-US', {
-              month: 'short',
-              day: 'numeric',
-            });
+            const dateStr = monthDay(entry.date);
 
             return (
               <View key={entry.id || idx} style={styles.barCol}>

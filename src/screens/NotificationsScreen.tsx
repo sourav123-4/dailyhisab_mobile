@@ -4,15 +4,16 @@ import {
   Switch,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { TouchableOpacity } from '../components/Touchable';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAppTheme } from '../theme/appTheme';
 import { HisabState, Tab } from '../types';
 import { AppIcon, IconName } from '../components/AppIcon';
 import { isLoanActive } from '../utils/loans';
 import { getRemindersEnabled, setRemindersEnabled, syncDueReminders } from '../services/dueReminders';
+import { groupIN } from '../utils/fastFormat';
 
 const NOTIFS_READ_KEY = 'dailyhisab.notifications.read.v1';
 const NOTIFS_DISMISSED_KEY = 'dailyhisab.notifications.dismissed.v1';
@@ -31,7 +32,7 @@ export interface NotificationItem {
 type FilterType = 'all' | 'unread' | 'alerts' | 'sync';
 
 function formatCurrency(amount: number, currency: string = '₹') {
-  return `${currency}${Number(amount || 0).toLocaleString('en-IN')}`;
+  return `${currency}${groupIN(Number(amount || 0), 3)}`;
 }
 
 export const NotificationsScreen = React.memo(function NotificationsScreen({

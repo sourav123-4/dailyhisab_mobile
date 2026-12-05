@@ -10,9 +10,9 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { TouchableOpacity } from '../components/Touchable';
 import { KeyboardAvoidingView } from '../components/KeyboardAvoidingView';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useFitnessApp } from '../navigation/FitnessAppContext';
@@ -29,6 +29,7 @@ import { isAiProxyAvailable, transcribeAudioFile } from '../services/aiProxy';
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import * as Speech from 'expo-speech';
 import { ACTIVE_ENV } from '../config/active-env';
+import { clockTime } from '../utils/fastFormat';
 
 const COACH_STT_PROMPT = 'Fitness coach question: workout, sets, reps, bench press, squat, deadlift, protein, creatine, bulking, cutting, calories, macros, roti, dal, paneer, chicken, rest day';
 
@@ -443,7 +444,7 @@ export const AICoachScreen = () => {
             </TouchableOpacity>
           ) : null}
           <Text style={[styles.msgTime, { color: isUser ? 'rgba(255,255,255,0.7)' : theme.muted }]}>
-            {new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            {clockTime(new Date(item.timestamp))}
           </Text>
         </View>
       </View>

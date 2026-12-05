@@ -18,13 +18,14 @@ import {
 import { Transaction } from '../types';
 import { useAppTheme } from '../theme/appTheme';
 import { AppIcon, IconName } from './AppIcon';
+import { groupIN } from '../utils/fastFormat';
 
 export { SelectField } from './SelectField';
 export { SegmentedRadio } from './SegmentedRadio';
 export { DatePickerField } from './DatePickerField';
 
 export const money = (value: number, currency = '₹') =>
-  `${currency} ${Math.round(value || 0).toLocaleString('en-IN')}`;
+  `${currency} ${groupIN(value)}`;
 
 export const categoryIconNames: Record<string, IconName> = {
   Food: 'food',

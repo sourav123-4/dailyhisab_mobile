@@ -1,3 +1,4 @@
+import { Deferred } from '../components/Deferred';
 import { simpleInterest } from '../utils/loanMath';
 import React, { useMemo, useState } from 'react';
 import {
@@ -9,9 +10,9 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { TouchableOpacity } from '../components/Touchable';
 import { KeyboardAvoidingView } from '../components/KeyboardAvoidingView';
 import { Button, Field, money } from '../components/UI';
 import { DatePickerField } from '../components/DatePickerField';
@@ -490,6 +491,8 @@ export const DebtsScreen = React.memo(function DebtsScreen({
         </View>
       </View>
 
+      {/* Lists draw a frame after the page opens, so opening it is instant. */}
+      <Deferred minHeight={320}>
       {/* 4. DEBT CARDS LIST */}
       <View style={styles.listContainer}>
         {filteredDebts.length === 0 ? (
@@ -745,6 +748,7 @@ export const DebtsScreen = React.memo(function DebtsScreen({
         )}
       </View>
 
+      </Deferred>
       {/* 5. ADD UDHAR MODAL */}
       <Modal
         visible={addModalVisible}
