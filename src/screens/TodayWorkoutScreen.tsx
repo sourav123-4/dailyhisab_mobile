@@ -53,6 +53,8 @@ export const TodayWorkoutScreen = ({ navigation }: any) => {
     isLoading,
     planSetupRequested,
     setPlanSetupRequested,
+    pendingBackup,
+    backUpFitnessNow,
   } = useFitnessApp();
 
   // Follows the clock, so a screen left open overnight moves on to the new day.
@@ -135,6 +137,18 @@ export const TodayWorkoutScreen = ({ navigation }: any) => {
   return (
     <View style={[styles.container, { backgroundColor: theme.bg }]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        {pendingBackup > 0 ? (
+          <TouchableOpacity
+            onPress={backUpFitnessNow}
+            activeOpacity={0.8}
+            style={[styles.backupBanner, { backgroundColor: theme.warningSoft, borderColor: theme.warning }]}
+            accessibilityRole="button"
+            accessibilityLabel="Fitness data not backed up yet. Back up now"
+          >
+            <Text style={[styles.backupBannerText, { color: theme.text }]} numberOfLines={2}>⚠ Some fitness data is not backed up yet</Text>
+            <Text style={[styles.backupBannerAction, { color: theme.primary }]}>Back up now</Text>
+          </TouchableOpacity>
+        ) : null}
         <WellthTodayCard mode="fitness" />
         {activeWorkout ? (
           <TouchableOpacity
@@ -442,6 +456,18 @@ function TodaySkeleton() {
 }
 
 const styles = StyleSheet.create({
+  backupBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  backupBannerText: { flex: 1, fontSize: 13, fontWeight: '700' },
+  backupBannerAction: { fontSize: 13, fontWeight: '800' },
   container: { flex: 1 },
   scrollContent: { padding: 16, paddingBottom: 130 },
   resumeBanner: {

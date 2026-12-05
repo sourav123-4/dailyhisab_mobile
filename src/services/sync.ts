@@ -144,6 +144,7 @@ export async function saveToCloud(name: CloudCollection, id: string, data: Recor
       markBackendBlocked();
       return false;
     }
+    console.warn(`Cloud save failed (${name}/${id}):`, (error as any)?.code || (error as any)?.message || error);
     throw error;
   }
 }

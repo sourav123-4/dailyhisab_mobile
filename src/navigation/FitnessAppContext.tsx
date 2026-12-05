@@ -68,6 +68,10 @@ interface FitnessContextType {
   finishActiveWorkout: () => Promise<WorkoutSession | null>;
   cancelActiveWorkout: () => void;
   logWeight: (weightKg: number, notes?: string) => Promise<void>;
+  /** TitanFit records on this phone not yet in the cloud backup. */
+  pendingBackup: number;
+  /** Tries to back up waiting records now. */
+  backUpFitnessNow: () => void;
   updateWeight: (id: string, weightKg: number, notes?: string) => Promise<void>;
   deleteWeight: (id: string) => Promise<void>;
   logMeasurement: (data: Omit<BodyMeasurement, 'id' | 'date'>) => Promise<void>;
@@ -236,6 +240,16 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
   const cloudReadyRef = useRef(false);
   const pushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Which records still wait for the cloud: kept on the phone so the count (and the upload) survive
+  // closing the app; shown as a "not backed up yet" warning.
+  const [pendingBackup, setPendingBackup] = useState(0);
+  const pendingKeyRef = useRef('');
+  pendingKeyRef.current = `@titanfit_pending:${owner ?? 'signed-out'}`;
+  const notePending = useCallback(() => {
+    setPendingBackup(dirtyRef.current.size);
+    AsyncStorage.setItem(pendingKeyRef.current, JSON.stringify(Array.from(dirtyRef.current.keys()))).catch(() => undefined);
+  }, []);
+
   const pushDirty = useCallback(async () => {
     if (!cloudReadyRef.current) return;
     for (const [name, json] of [...dirtyRef.current]) {
@@ -245,10 +259,14 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
         savedAt: metaRef.current[name] || Date.now(),
         // Bumped by "Reset TitanFit data"; a higher epoch replaces everything from a lower one.
         epoch: metaRef.current.EPOCH || 0,
-      }).catch(() => false);
+      }).catch(err => {
+        console.warn('TitanFit cloud backup failed:', name, err?.code || err?.message || err);
+        return false;
+      });
       // Only clear it if nothing newer was queued while this upload ran.
       if (saved && dirtyRef.current.get(name) === json) dirtyRef.current.delete(name);
     }
+    notePending();
     // Anything that could not be uploaded (offline, quota) is retried shortly.
     if (dirtyRef.current.size > 0) {
       if (pushTimerRef.current) clearTimeout(pushTimerRef.current);
@@ -256,7 +274,7 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
         pushDirtyRef.current();
       }, 30000);
     }
-  }, []);
+  }, [notePending]);
   const pushDirtyRef = useRef(pushDirty);
   pushDirtyRef.current = pushDirty;
 
@@ -272,6 +290,7 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
     const json = JSON.stringify(value);
     metaRef.current = { ...metaRef.current, [name]: Date.now() };
     dirtyRef.current.set(name, json);
+    notePending();
     schedulePush();
     return Promise.all([
       AsyncStorage.setItem(STORAGE_KEYS[name], json),
@@ -340,6 +359,14 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
       if (savedChat) setAiChatHistory(JSON.parse(savedChat));
       if (savedTheme) setThemeNameState(savedTheme as AppThemeName);
       if (savedMeals) setMeals(withoutSamples(JSON.parse(savedMeals)));
+      // Records saved here that had not reached the cloud before the app closed.
+      const waiting: string[] = JSON.parse((await AsyncStorage.getItem(pendingKeyRef.current)) || '[]');
+      for (const name of waiting) {
+        if (!(SYNCED_KEYS as readonly string[]).includes(name)) continue;
+        const json = await AsyncStorage.getItem(STORAGE_KEYS[name as SyncedKey]);
+        if (json && !dirtyRef.current.has(name as SyncedKey)) dirtyRef.current.set(name as SyncedKey, json);
+      }
+      if (!isCancelled()) setPendingBackup(dirtyRef.current.size);
     } catch (err) {
       console.warn('Error loading TitanFit local data:', err);
     } finally {
@@ -437,6 +464,7 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
       if (cancelled) return;
       cloudReadyRef.current = true;
       setCloudPulled(true);
+      notePending();
       pushDirty();
     })();
     return () => {
@@ -1022,6 +1050,10 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
     finishActiveWorkout,
     cancelActiveWorkout,
     logWeight,
+    backUpFitnessNow: () => {
+      if (cloudReadyRef.current) pushDirty();
+      else setPullAttempt(n => n + 1);
+    },
     updateWeight,
     deleteWeight,
     logMeasurement,
@@ -1044,6 +1076,7 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
   });
 
   const value = useMemo<FitnessContextType>(() => ({
+    pendingBackup,
     profile,
     exercises: EXERCISES_DATABASE,
     weeklySplit,
@@ -1067,7 +1100,7 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
     hasHistory,
     planSetupRequested,
     ...actions,
-  }), [actions, profile, weeklySplit, workoutHistory, weightHistory, bodyMeasurements, activeWorkout, aiChatHistory, themeName, isOnline, isLoading, isAuthenticated, activeRestTimer, meals, mealsToday, totalConsumedCalories, totalConsumedProtein, totalConsumedCarbs, totalConsumedFats, cloudChecked, hasHistory, planSetupRequested]);
+  }), [actions, profile, weeklySplit, workoutHistory, weightHistory, bodyMeasurements, activeWorkout, aiChatHistory, themeName, isOnline, isLoading, isAuthenticated, activeRestTimer, meals, mealsToday, totalConsumedCalories, totalConsumedProtein, totalConsumedCarbs, totalConsumedFats, cloudChecked, hasHistory, planSetupRequested, pendingBackup]);
 
   return (
     <FitnessContext.Provider value={value}>

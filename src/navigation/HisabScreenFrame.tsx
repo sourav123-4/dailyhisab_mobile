@@ -64,6 +64,8 @@ function renderHisabTabScreen(app: HisabAppContextType, tab: Tab, openHisabTab: 
     case 'dashboard':
       return (
         <DashboardScreen
+          pendingBackupCount={app.pendingBackupCount}
+          onBackUpNow={app.backUpNow}
           state={app.state}
           currentMonth={app.currentMonth}
           metrics={app.metrics}

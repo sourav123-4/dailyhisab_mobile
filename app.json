@@ -80,6 +80,7 @@
       "./plugins/withUpiAppQueries",
       "./plugins/withQuickActions",
       "./plugins/withAppHardening",
+      "./plugins/withIpv4First",
       "expo-video",
       "expo-secure-store",
       [

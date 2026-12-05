@@ -54,6 +54,8 @@ export const DashboardScreen = React.memo(function DashboardScreen({
   onSelectCategory,
   onSelectDay,
   onAddTransaction,
+  pendingBackupCount = 0,
+  onBackUpNow,
 }: {
   state: HisabState;
   currentMonth: string;
@@ -92,6 +94,9 @@ export const DashboardScreen = React.memo(function DashboardScreen({
   onSelectCategory?: (category: string) => void;
   onSelectDay?: (dateISO: string, typeName?: string) => void;
   onAddTransaction?: () => void;
+  /** Records not yet confirmed in the cloud; shows a warning with Back up now. */
+  pendingBackupCount?: number;
+  onBackUpNow?: () => void;
 }) {
   const theme = useAppTheme();
   const sheetBottomPadding = useSheetBottomPadding();
@@ -427,6 +432,21 @@ export const DashboardScreen = React.memo(function DashboardScreen({
   };
   return (
     <View style={styles.screenContainer}>
+      {pendingBackupCount > 0 ? (
+        <TouchableOpacity
+          onPress={onBackUpNow}
+          activeOpacity={0.8}
+          style={[styles.backupBanner, { backgroundColor: theme.warningSoft, borderColor: theme.warning }]}
+          accessibilityRole="button"
+          accessibilityLabel={`${pendingBackupCount} records not backed up yet. Back up now`}
+        >
+          <Text style={[styles.backupBannerText, { color: theme.text }]} numberOfLines={2}>
+            ⚠ {pendingBackupCount} {pendingBackupCount === 1 ? 'record is' : 'records are'} not backed up yet
+          </Text>
+          <Text style={[styles.backupBannerAction, { color: theme.primary }]}>Back up now</Text>
+        </TouchableOpacity>
+      ) : null}
+
       {/* 1. WELLTH BALANCE CARD: the month at a glance */}
       <View style={[styles.wHero, { backgroundColor: theme.hero, borderColor: theme.heroBorder }]}>
         {/* soft decorative circles, like a bank card */}
@@ -1608,6 +1628,17 @@ export const DashboardScreen = React.memo(function DashboardScreen({
 });
 
 const styles = StyleSheet.create({
+  backupBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  backupBannerText: { flex: 1, fontSize: 13, fontWeight: '700' },
+  backupBannerAction: { fontSize: 13, fontWeight: '800' },
   screenContainer: {
     gap: 16,
     paddingBottom: 24,

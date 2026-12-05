@@ -199,6 +199,10 @@ export type HisabAppContextType = {
   pinNeedsUpdate?: boolean;
   getThemeBg: () => string;
   logoutUser: () => Promise<void>;
+  /** Records on this phone not yet confirmed in the cloud. */
+  pendingBackupCount: number;
+  /** Uploads waiting records now and reports the result. */
+  backUpNow: () => Promise<void>;
   saveProfile: (updated: { displayName: string }) => Promise<void>;
   changePassword: () => Promise<void>;
   toast: ToastConfig | null;
@@ -677,6 +681,9 @@ function hasDummyData(_data: HisabState) {
 
 type CloudArrayKey = 'transactions' | 'salary' | 'loans' | 'investments' | 'debts' | 'recurringRules' | 'creditCards' | 'savingsGoals';
 
+/** Per-account list of records not yet confirmed in the cloud (see the backup queue). */
+const PENDING_BACKUP_KEY = 'dailyhisab.pendingBackup';
+
 const cloudArrayCollections: Array<[CloudArrayKey, CloudArrayKey]> = [
   ['transactions', 'transactions'],
   ['salary', 'salary'],
@@ -895,7 +902,7 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
     if (!item?.id) return;
     deletedIdsRef.current.delete(item.id);
     if (canUseCloudSync() && !localOnly && networkOnline && user && !user.isAnonymous && dataOwnerRef.current === user.uid) {
-      saveToCloud(collectionName, item.id, item).catch(() => undefined);
+      saveToCloud(collectionName, item.id, item).catch(err => console.warn('Cloud save failed:', collectionName, err?.code || err?.message || err));
     }
   }, [localOnly, networkOnline, user]);
 
@@ -1295,6 +1302,172 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
 
     return () => clearTimeout(timer);
   }, [loaded, localOnly, networkOnline, cloudOwnerReady, cloudHydrated, state]);
+
+  // ---- Backup queue ------------------------------------------------------------------------
+  // Every record added or changed on this phone waits in a saved list until the cloud confirms it
+  // has that exact version. Uploads start as soon as the cloud can be reached (they do not wait for
+  // the cloud copy to finish loading), retry every 20 s, and survive closing the app, so a Wi-Fi
+  // that cannot reach Google or a reinstall soon after can no longer lose entries silently.
+  const pendingRef = useRef<Map<CloudArrayKey, Set<string>>>(new Map());
+  const pendingOwnerRef = useRef<string | null>(null);
+  const prevItemsRef = useRef<HisabState | null>(null);
+  const flushingRef = useRef(false);
+  const pendingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [pendingBackupCount, setPendingBackupCount] = useState(0);
+
+  const savePending = useCallback(() => {
+    const owner = pendingOwnerRef.current;
+    const saved: Record<string, string[]> = {};
+    let count = 0;
+    pendingRef.current.forEach((ids, key) => {
+      if (ids.size) {
+        saved[key] = Array.from(ids);
+        count += ids.size;
+      }
+    });
+    setPendingBackupCount(count);
+    if (owner) AsyncStorage.setItem(`${PENDING_BACKUP_KEY}:${owner}`, JSON.stringify(saved)).catch(() => undefined);
+    return count;
+  }, []);
+
+  /** Uploads what is waiting. Resolves to how many records still wait. */
+  const flushPending = useCallback(async (): Promise<number> => {
+    if (flushingRef.current) return -1;
+    const { localOnly: isLocalOnly, networkOnline: isOnline, user: currentUser } = appStateSnapshotRef.current;
+    const owner = pendingOwnerRef.current;
+    if (!owner || isLocalOnly || !isOnline || !currentUser || currentUser.isAnonymous || currentUser.uid !== owner || dataOwnerRef.current !== owner) {
+      return savePending();
+    }
+    setCloudNetworkEnabled(true).catch(() => undefined);
+    flushingRef.current = true;
+    try {
+      for (const [cloudName, key] of cloudArrayCollections) {
+        const waiting = pendingRef.current.get(key);
+        if (!waiting?.size) continue;
+        for (const id of Array.from(waiting)) {
+          const find = () => ((appStateSnapshotRef.current.state[key] as { id: string }[]) || []).find(item => item?.id === id);
+          const item = find();
+          if (!item) {
+            waiting.delete(id); // deleted since; the delete itself syncs through markIdDeleted
+            continue;
+          }
+          const saved = await Promise.race([
+            saveToCloud(cloudName, id, item as unknown as Record<string, unknown>).catch(err => {
+              console.warn('Cloud backup failed:', cloudName, err?.code || err?.message || err);
+              return false;
+            }),
+            new Promise<boolean>(resolve => setTimeout(() => resolve(false), 15000)),
+          ]);
+          // Only done if this exact version is still the latest (it may have been edited meanwhile).
+          if (saved && find() === item) {
+            waiting.delete(id);
+            syncedRef.current.items[key].set(id, item as any);
+          }
+        }
+      }
+    } finally {
+      flushingRef.current = false;
+    }
+    return savePending();
+  }, [savePending]);
+
+  const scheduleFlush = useCallback((ms: number) => {
+    if (pendingTimerRef.current) clearTimeout(pendingTimerRef.current);
+    pendingTimerRef.current = setTimeout(async () => {
+      pendingTimerRef.current = null;
+      const left = await flushPending();
+      if (left > 0) scheduleFlush(20000);
+    }, ms);
+  }, [flushPending]);
+
+  // Load this account's waiting list (saved on the phone) whenever the account changes.
+  useEffect(() => {
+    const owner = dataOwner && dataOwner !== LOCAL_DATA_OWNER ? dataOwner : null;
+    pendingOwnerRef.current = owner;
+    pendingRef.current = new Map();
+    prevItemsRef.current = null;
+    setPendingBackupCount(0);
+    if (!owner) return;
+    AsyncStorage.getItem(`${PENDING_BACKUP_KEY}:${owner}`)
+      .then(raw => {
+        if (pendingOwnerRef.current !== owner || !raw) return;
+        const saved: Record<string, string[]> = JSON.parse(raw);
+        Object.entries(saved).forEach(([key, ids]) => {
+          const set = pendingRef.current.get(key as CloudArrayKey) || new Set<string>();
+          (ids || []).forEach(id => set.add(id));
+          pendingRef.current.set(key as CloudArrayKey, set);
+        });
+        if (savePending() > 0) scheduleFlush(1500);
+      })
+      .catch(() => undefined);
+  }, [dataOwner, savePending, scheduleFlush]);
+
+  // Records added or changed here (not ones that just arrived from the cloud) join the list.
+  useEffect(() => {
+    const owner = pendingOwnerRef.current;
+    if (!loaded || !owner || dataOwner !== owner) {
+      prevItemsRef.current = null;
+      return;
+    }
+    const prev = prevItemsRef.current;
+    prevItemsRef.current = state;
+    if (!prev) return; // the first state for this account is what was stored, not a new change
+    let added = false;
+    cloudArrayCollections.forEach(([, key]) => {
+      const before = prev[key] as { id: string }[];
+      const now = state[key] as { id: string }[];
+      if (before === now) return;
+      const beforeById = new Map(before.map(item => [item?.id, item]));
+      const known = syncedRef.current.items[key];
+      now.forEach(item => {
+        if (!item?.id || beforeById.get(item.id) === item || known.get(item.id) === (item as any)) return;
+        let set = pendingRef.current.get(key);
+        if (!set) pendingRef.current.set(key, (set = new Set()));
+        if (!set.has(item.id)) {
+          set.add(item.id);
+          added = true;
+        }
+      });
+    });
+    if (added) {
+      savePending();
+      scheduleFlush(800);
+    }
+  }, [state, loaded, dataOwner, savePending, scheduleFlush]);
+
+  // Try again as soon as the phone is back online or the account's cloud is ready.
+  useEffect(() => {
+    if (pendingBackupCount > 0 && networkOnline && cloudOwnerReady) scheduleFlush(1000);
+  }, [pendingBackupCount, networkOnline, cloudOwnerReady, scheduleFlush]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', next => {
+      if (next === 'active' && pendingRef.current.size) scheduleFlush(1000);
+    });
+    return () => {
+      sub.remove();
+      if (pendingTimerRef.current) clearTimeout(pendingTimerRef.current);
+    };
+  }, [scheduleFlush]);
+
+  const backUpNow = useCallback(async () => {
+    const { networkOnline: isOnline, user: currentUser, localOnly: isLocalOnly } = appStateSnapshotRef.current;
+    if (isLocalOnly || !currentUser || currentUser.isAnonymous) {
+      showToast({ title: 'Not signed in', message: 'Sign in to back up your records to the cloud.', type: 'info' });
+      return;
+    }
+    if (!isOnline) {
+      showToast({ title: "You're offline", message: 'Your records are saved on this phone and back up when you reconnect.', type: 'warning' });
+      return;
+    }
+    showToast({ title: 'Backing up…', message: 'Sending your latest records to the cloud.', type: 'info', duration: 1500 });
+    const left = await flushPending();
+    if (left === 0) showToast({ title: 'All backed up ✓', message: 'Every record is safe in the cloud.', type: 'success' });
+    else if (left > 0) {
+      showToast({ title: 'Could not reach the cloud', message: `${left} ${left === 1 ? 'record is' : 'records are'} saved on this phone and will retry automatically. Try mobile data if your Wi-Fi blocks it.`, type: 'warning', duration: 4500 });
+      scheduleFlush(20000);
+    }
+  }, [flushPending, scheduleFlush, showToast]);
 
   // One exact (paise) pass over the whole ledger; every total below is an O(1) lookup into it.
   // Card spends since each card's tracking date do not leave the bank until the bill is paid.
@@ -3059,6 +3232,22 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
   }
 
   const handleLogout = useCallback(async () => {
+    // Records not in the cloud yet would stay only on this phone: say so before signing out.
+    if (pendingRef.current.size && savePending() > 0) {
+      const count = savePending();
+      const proceed = await new Promise<boolean>(resolve => {
+        Alert.alert(
+          'Not backed up yet',
+          `${count} ${count === 1 ? 'record has' : 'records have'} not reached the cloud yet. They stay safe on this phone and back up next time you sign in here, but you will not see them on another phone until then.`,
+          [
+            { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+            { text: 'Back up now', onPress: () => { backUpNow().catch(() => undefined); resolve(false); } },
+            { text: 'Sign out anyway', style: 'destructive', onPress: () => resolve(true) },
+          ],
+        );
+      });
+      if (!proceed) return;
+    }
     try {
       await firebaseLogout();
       await GoogleSignin.signOut().catch(() => undefined);
@@ -3076,7 +3265,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
       message: 'You have been logged out successfully.',
       type: 'info',
     });
-  }, [handleSetLocalOnly, showToast, switchDataOwner]);
+  }, [handleSetLocalOnly, showToast, switchDataOwner, savePending, backUpNow]);
 
   const handleSaveProfile = useCallback(async ({ displayName }: { displayName: string }) => {
     try {
@@ -3377,6 +3566,8 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     patchState,
     getThemeBg,
     logoutUser: handleLogout,
+    pendingBackupCount,
+    backUpNow,
     saveProfile: handleSaveProfile,
     changePassword: handlePasswordChangeFromProfile,
     toast,
@@ -3539,6 +3730,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     billCalendarEvents,
     backupText,
     importText,
+    pendingBackupCount,
   ]);
 
   const latestValueRef = useRef(contextValue);
