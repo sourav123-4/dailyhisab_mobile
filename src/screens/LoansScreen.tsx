@@ -207,7 +207,7 @@ export const LoansScreen = React.memo(function LoansScreen({
   // goes down only when the bill is paid.
   const cardsWithDues = useMemo(
     () => (state.creditCards || []).map(card => ({ card, dues: getCardDues(card.id) })).filter(c => c.dues > 0),
-    [state.creditCards, getCardDues],
+    [state.creditCards, state.transactions, getCardDues],
   );
   const cardDuesTotal = cardsWithDues.reduce((sum, c) => sum + c.dues, 0);
 

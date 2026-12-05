@@ -21,7 +21,6 @@ import React, { createContext, ReactNode, useCallback, useContext, useEffect, us
 import {
   Alert,
   AppState,
-  InteractionManager,
   Keyboard,
   Linking,
   Platform,
@@ -378,6 +377,12 @@ const numeric = (value: string | number | undefined) => parseAmount(value);
 
 export type DebtEdit = { personName?: string; amount?: number | string; type?: DebtType; dueDate?: string; notes?: string; interestRate?: number };
 
+/** Runs `fn` when the JS thread is idle (after touches and animations), like the retired InteractionManager. */
+const whenIdle = (fn: () => void) => {
+  const idle = (globalThis as any).requestIdleCallback as ((cb: () => void, opts?: { timeout: number }) => number) | undefined;
+  if (idle) idle(fn, { timeout: 2000 });
+  else setTimeout(fn, 0);
+};
 const clampDay = (value: number) => Math.min(31, Math.max(1, Math.round(value || 1)));
 const money = formatMoney;
 const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
@@ -1048,7 +1053,7 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
     if (asyncStorageTimerRef.current) clearTimeout(asyncStorageTimerRef.current);
     asyncStorageTimerRef.current = setTimeout(() => {
       // After touches and animations finish, so saving never competes with a scroll or tap.
-      InteractionManager.runAfterInteractions(() => writeOwnerState(dataOwner, state));
+      whenIdle(() => writeOwnerState(dataOwner, state));
     }, 400);
 
     return () => {
@@ -2201,7 +2206,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
    * Deleting a record that made entries in Daily Hisab asks whether to remove them too: remove them
    * when the record was a mistake (the balance is put back), keep them when the money really moved.
    */
-  function confirmRecordRemoval(kind: RecordKind, collection: 'debts' | 'loans' | 'investments' | 'salary', record: { id: string }, label: string) {
+  function confirmRecordRemoval(kind: RecordKind, collection: 'debts' | 'loans' | 'investments' | 'salary' | 'savingsGoals', record: { id: string }, label: string) {
     const entries = entriesOfRecord(kind, record, state.transactions);
     const remove = (withEntries: boolean) => {
       markIdDeleted(collection, record.id);
@@ -2412,7 +2417,8 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     const credited = new Map<string, Transaction>();
     const out = entries.map(tx => {
       if (tx.type !== 'income' || tx.link) return tx;
-      const line = parseSalaryLine(useNotes ? `${tx.title} ${tx.notes || ''}` : tx.title, today());
+      // The whole typed line when there is one (the title is a copy of part of it).
+      const line = parseSalaryLine(useNotes ? tx.notes || tx.title : tx.title, today());
       if (!line) return tx;
       const month = (tx.date || today()).slice(0, 7);
       const pending = state.salary.find(r => r.monthYear === month && r.status === 'pending' && !credited.has(r.id));
@@ -2930,6 +2936,12 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
 
   function removeCreditCard(id: string) {
     if (!id) return;
+    // Unpaid spends on a card are not cut from the balance yet; without the card they would be.
+    const due = cardDuesMap[id] || 0;
+    if (due > 0) {
+      Alert.alert('Card still has dues', `${money(due, state.currency)} is still due on this card. Pay the bill first (Loans & EMIs → Pay bill), then delete the card.`);
+      return;
+    }
     markIdDeleted('creditCards', id);
     setState(current => ({
       ...current,
@@ -2981,18 +2993,8 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
   }
 
   function removeGoal(id: string) {
-    if (!id) return;
-    markIdDeleted('savingsGoals', id);
-    setState(current => ({
-      ...current,
-      savingsGoals: current.savingsGoals.filter(goal => goal.id !== id),
-    }));
-    showToast({
-      title: 'Deleted',
-      message: 'Savings goal removed',
-      type: 'danger',
-      duration: 1500,
-    });
+    const goal = state.savingsGoals.find(g => g.id === id);
+    if (goal) confirmRecordRemoval('goal', 'savingsGoals', goal, `goal "${goal.name}"`);
   }
 
   function buildBackup() {
@@ -3395,7 +3397,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
   useEffect(() => {
     if (!loaded) return;
     const timer = setTimeout(() => {
-      InteractionManager.runAfterInteractions(() => syncDueReminders(state));
+      whenIdle(() => syncDueReminders(state));
     }, 1500);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps

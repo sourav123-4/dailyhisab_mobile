@@ -109,7 +109,7 @@ export const PlannerScreen = React.memo(function PlannerScreen({
 
   const totalCardOutstanding = useMemo(() => {
     return state.creditCards.reduce((sum, c) => sum + getCardDues(c.id), 0);
-  }, [state.creditCards, getCardDues]);
+  }, [state.creditCards, state.transactions, getCardDues]);
 
   const pendingEventsCount = events.filter(e => e.status !== 'paid').length;
   const activeGoalsCount = state.savingsGoals.filter(g => g.status === 'active').length;
@@ -621,7 +621,8 @@ export const PlannerScreen = React.memo(function PlannerScreen({
                       ) : null}
 
                       <TouchableOpacity
-                        onPress={() => confirmDelete(`goal "${goal.name}"`, () => removeGoal(goal.id))}
+                        onPress={() => removeGoal(goal.id)}
+                        accessibilityLabel={`Delete ${goal.name}`}
                         activeOpacity={0.8}
                         style={[styles.deleteIconBtn, { backgroundColor: theme.dangerSoft, borderColor: theme.danger }]}
                       >

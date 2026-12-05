@@ -289,6 +289,9 @@ export const ActiveWorkoutScreen = ({ navigation }: any) => {
                     <TouchableOpacity
                       activeOpacity={0.7}
                       hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: !!set.isCompleted }}
+                      accessibilityLabel={`Set ${set.setNumber} done`}
                       style={[
                         styles.checkBtn,
                         {

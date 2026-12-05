@@ -59,7 +59,8 @@ export const ExerciseExplorerScreen = () => {
 
   // Filter exercises
   const filteredExercises = exercises.filter((ex) => {
-    const matchesMuscle = selectedMuscle === 'fullbody' || ex.muscleGroup === selectedMuscle;
+    // A search looks through every muscle group, not only the selected tab.
+    const matchesMuscle = !!searchQuery.trim() || selectedMuscle === 'fullbody' || ex.muscleGroup === selectedMuscle;
     const matchesEquip = selectedEquipment === 'all' || ex.equipment === selectedEquipment;
     const matchesSearch =
       ex.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
