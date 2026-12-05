@@ -142,11 +142,12 @@ export const DashboardScreen = React.memo(function DashboardScreen({
     return fromPaise(paise);
   }, [ledger, currentMonth]);
 
-  // Money that is truly yours to spend: what is in the bank (past months carried in + this month's
-  // bank in/out, where card spends wait for the bill payment) minus what the credit cards owe.
+  // Money in the bank: past months carried in + this month's bank in/out, where card spends wait
+  // for the bill payment.
   const cardDuesTotal = metrics.cardDue || 0;
   const monthBankNet = netOf(monthSummary(ledger, currentMonth).totals);
-  const moneyAvailableThisCycle = previousMonthCarryover + monthBankNet - cardDuesTotal;
+  // Card dues are owed but not gone yet: they come out when the bill is paid, so they are not taken off here.
+  const moneyAvailableThisCycle = previousMonthCarryover + monthBankNet;
 
   const totalInvestedAmount = metrics.portfolio || 0;
   const monthInvested = metrics.totalInvestments || 0;
@@ -458,9 +459,9 @@ export const DashboardScreen = React.memo(function DashboardScreen({
           Carried in {money(previousMonthCarryover, state.currency)} · Bank {money(exactCurrentBalance, state.currency)}
         </Text>
         {cardDuesTotal > 0 ? (
-          <TouchableOpacity onPress={() => onOpenTab?.('planner')} activeOpacity={0.8} style={styles.wDues}>
+          <TouchableOpacity onPress={() => onOpenTab?.('loans')} activeOpacity={0.8} style={styles.wDues}>
             <AppIcon name="trading" size={12} color="#FDA4AF" />
-            <Text style={styles.wDuesText}>Card dues {money(cardDuesTotal, state.currency)} · taken off above ›</Text>
+            <Text style={styles.wDuesText}>Card dues {money(cardDuesTotal, state.currency)} · pay later ›</Text>
           </TouchableOpacity>
         ) : null}
 

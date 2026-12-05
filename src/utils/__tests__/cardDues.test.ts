@@ -42,6 +42,18 @@ describe('credit card spends and bill payments', () => {
     expect(cardDues(card, [old])).toBe(0);
   });
 
+  it('dues never go below zero: a bigger payment cleared older dues', () => {
+    const big = { ...payment, amount: 5000 };
+    const later = tx({ title: 'Zomato', amount: 400, linkedCreditCardId: 'c1', paymentMethod: 'Credit Card', date: '2026-12-25' });
+    expect(cardDues(card, [swiggy, big])).toBe(0);
+    expect(cardDues(card, [later, big, swiggy])).toBe(400);
+  });
+
+  it('a spend and its payment on the same day leave nothing due', () => {
+    const sameDay = { ...payment, date: swiggy.date };
+    expect(cardDues(card, [sameDay, swiggy])).toBe(0);
+  });
+
   it('minimum due is 5%, at least ₹200', () => {
     expect(minimumDue(50000)).toBe(2500);
     expect(minimumDue(1000)).toBe(200);

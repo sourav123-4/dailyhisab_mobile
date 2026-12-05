@@ -89,7 +89,8 @@ import { budgetCrossings } from '../utils/budgetAlerts';
 import { detectInvestmentKind, holdingChangeForEntry, RD_CATEGORY } from '../utils/investmentEntry';
 import { depositInfo } from '../utils/depositMath';
 import { cardDues, startCardTracking } from '../utils/cardDues';
-import { detectCardEntry } from '../utils/cardEntry';
+import { resolveCardEntries } from '../utils/cardEntry';
+import { detectEmiPurchase, emiPlanFor } from '../utils/emiEntry';
 import { emiSplit } from '../utils/loanMath';
 import { debtForRepayment, detectDebtAction, loanForEmi } from '../utils/debtEntry';
 import { useTodayISO } from '../hooks/useTodayISO';
@@ -797,7 +798,7 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
   const [networkOnline, setNetworkOnline] = useState(true);
   const [currentMonth, setCurrentMonth] = useState(monthNow());
   const [quickText, setQuickText] = useState('');
-  const [manual, setManual] = useState({ title: '', amount: '', category: 'Food', type: 'expense' as TxType, paymentMethod: 'UPI', cardId: '', date: today(), notes: '' });
+  const [manual, setManual] = useState({ title: '', amount: '', category: 'Food', type: 'expense' as TxType, paymentMethod: 'UPI', cardId: '', date: today(), notes: '', emiBought: false, emiMonths: '' });
   const [form, setForm] = useState<Record<string, string>>({});
   const [backupText, setBackupText] = useState('');
   const [importText, setImportText] = useState('');
@@ -1483,6 +1484,8 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
       cardId: tx.linkedCreditCardId || '',
       date: normalizeDateToISO(tx.date),
       notes: tx.notes || '',
+      emiBought: false,
+      emiMonths: '',
     });
     setForm(current => ({ ...current, editingTxId: tx.id }));
     openTab('hisab');
@@ -1540,7 +1543,7 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
       return;
     }
     setQuickText('');
-    const { entries: finalEntries, ask } = applyCardEntries(applyDebtActions(asInvestmentEntries(entries)));
+    const { entries: finalEntries, ask } = applyCardEntries(applyEmiPurchases(applyDebtActions(asInvestmentEntries(entries))));
     if (!finalEntries.length) return;
     addTransactions(finalEntries, `${finalEntries.length} hisab ${finalEntries.length > 1 ? 'entries' : 'entry'} saved`);
     recordHoldings(finalEntries);
@@ -1567,33 +1570,47 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
       notes: manual.notes?.trim() || undefined,
       linkedCreditCardId: manual.paymentMethod === 'Credit Card' ? manual.cardId : '',
     };
+    if (!editId && nextTx.type === 'emi') {
+      // Bought on EMI: an EMI plan in Loans & EMIs, nothing cut now.
+      const purchase = manual.emiBought
+        ? { tenureMonths: Math.round(numeric(manual.emiMonths)) || undefined }
+        : detectEmiPurchase(`${nextTx.title} ${nextTx.notes || ''}`);
+      if (purchase) {
+        addEmiPlans([emiPlanFor(nextTx, purchase, uid())]);
+        setManual({ ...manual, title: '', amount: '', cardId: '', date: today(), notes: '', emiBought: false, emiMonths: '' });
+        return true;
+      }
+    }
+    const carded = applyCardEntries([nextTx]);
+    const savedTx = carded.entries[0] || nextTx;
+    if (carded.ask.length) setTimeout(() => askWhichCard(carded.ask), 400);
     if (editId) {
-      syncItemToCloud('transactions', nextTx);
+      syncItemToCloud('transactions', savedTx);
       setState(current => ({
         ...current,
         transactions: current.transactions.map(tx =>
-          tx.id === editId ? { ...tx, ...nextTx, id: tx.id } : tx
+          tx.id === editId ? { ...tx, ...savedTx, id: tx.id } : tx
         ),
       }));
       setForm(current => ({ ...current, editingTxId: '' }));
       showToast({
         title: 'Updated',
-        message: `Updated "${nextTx.title}"`,
+        message: `Updated "${savedTx.title}"`,
         type: 'success',
         duration: 1500,
       });
     } else {
-      addTransactions([nextTx], `${money(amount, state.currency)} ${nextTx.title} added`);
-      recordHoldings([nextTx]);
-      recordEmiPayments([nextTx]);
+      addTransactions([savedTx], `${money(amount, state.currency)} ${savedTx.title} added`);
+      recordHoldings([savedTx]);
+      recordEmiPayments([savedTx]);
     }
-    setManual({ ...manual, title: '', amount: '', cardId: '', date: today(), notes: '' });
+    setManual({ ...manual, title: '', amount: '', cardId: '', date: today(), notes: '', emiBought: false, emiMonths: '' });
     return true;
   }
 
   function cancelManualEdit() {
     setForm(current => ({ ...current, editingTxId: '' }));
-    setManual({ title: '', amount: '', category: 'Food', type: 'expense', paymentMethod: 'UPI', cardId: '', date: today(), notes: '' });
+    setManual({ title: '', amount: '', category: 'Food', type: 'expense', paymentMethod: 'UPI', cardId: '', date: today(), notes: '', emiBought: false, emiMonths: '' });
   }
 
   async function startRecording() {
@@ -1790,7 +1807,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
 
   const confirmVoiceEntries = useCallback((entries: Transaction[]) => {
     if (!entries || entries.length === 0) return;
-    const { entries: finalEntries, ask } = applyCardEntries(applyDebtActions(asInvestmentEntries(entries)));
+    const { entries: finalEntries, ask } = applyCardEntries(applyEmiPurchases(applyDebtActions(asInvestmentEntries(entries))));
     if (finalEntries.length) {
       const total = sumBy(finalEntries, tx => tx.amount);
       addTransactions(finalEntries, `Added ${finalEntries.length} ${finalEntries.length === 1 ? 'entry' : 'entries'} (${money(total, state.currency)})`);
@@ -2144,31 +2161,60 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
   }
 
   /**
-   * Credit card spends and bill payments in Quick add / voice: a spend is linked to its card (it
-   * adds to the card's dues, not to the bank outflow); a bill payment becomes a transfer to the card.
-   * Entries whose card is not clear are returned in `ask`, to choose the card after saving.
+   * Credit card spends and bill payments among new entries: a spend is linked to its card (it adds
+   * to the card's dues and is not cut from the balance); a bill payment becomes a transfer to the
+   * card (cut from the balance). A card named by its bank but not saved yet is added. Entries whose
+   * card is not clear are returned in `ask`, to choose the card after saving.
    */
   function applyCardEntries(entries: Transaction[]): { entries: Transaction[]; ask: { id: string; kind: 'spend' | 'payment'; title: string }[] } {
-    const ask: { id: string; kind: 'spend' | 'payment'; title: string }[] = [];
-    const out = entries.map(tx => {
-      const hit = detectCardEntry(tx.notes || tx.title, state.creditCards || []);
-      if (!hit) return tx;
-      const card = hit.cardId ? state.creditCards.find(c => c.id === hit.cardId) : undefined;
-      if (hit.kind === 'payment') {
-        if (!card) ask.push({ id: tx.id, kind: 'payment', title: tx.title });
-        return {
-          ...tx,
-          type: 'transfer' as TxType,
-          category: 'Card Payment',
-          paymentMethod: 'NetBanking',
-          title: card ? `Card payment - ${card.name}` : 'Card payment',
-          ...(card ? { cardPaymentFor: card.id } : {}),
-        };
-      }
-      if (!card) ask.push({ id: tx.id, kind: 'spend', title: tx.title });
-      return { ...tx, paymentMethod: 'Credit Card', ...(card ? { linkedCreditCardId: card.id } : {}) };
+    const res = resolveCardEntries(entries, state.creditCards || [], today(), uid);
+    if (res.created.length) patch(current => ({ creditCards: [...res.created, ...(current.creditCards || [])] }));
+    const spends = res.entries.filter(tx => tx.linkedCreditCardId && tx.type !== 'income' && tx.type !== 'transfer');
+    if (spends.length) {
+      const names = [...new Set(spends.map(tx => res.cards.find(c => c.id === tx.linkedCreditCardId)?.name).filter(Boolean))].join(', ');
+      setTimeout(() => showToast({
+        title: 'Added to card dues',
+        message: `${money(sumBy(spends, tx => tx.amount), state.currency)} on ${names}: not cut from your balance until you pay the bill${res.created.length ? ' (card added in Loans & EMIs)' : ''}.`,
+        type: 'info',
+        duration: 3500,
+      }), 1800);
+    }
+    return { entries: res.entries, ask: res.ask };
+  }
+
+  /** Adds EMI plans for things bought on EMI: nothing is cut now, each EMI paid later is. */
+  function addEmiPlans(plans: Loan[]) {
+    if (!plans.length) return;
+    patch(current => ({ loans: [...plans, ...current.loans] }));
+    const p = plans[0];
+    showToast({
+      title: 'Added to Loans & EMIs',
+      message: plans.length > 1
+        ? `${plans.length} EMI plans added. Nothing is cut from your balance now.`
+        : p.monthlyEmi
+          ? `${p.name}: ${money(p.monthlyEmi, state.currency)}/month for ${p.tenureMonths} months. Nothing is cut now; each EMI is cut when you pay it.`
+          : `${p.name} (${money(p.totalPrincipal, state.currency)}): nothing is cut now. Set its monthly EMI in Loans & EMIs.`,
+      type: 'success',
+      duration: 3500,
     });
-    return { entries: out, ask };
+  }
+
+  /**
+   * Things bought on EMI in Quick add / voice ("phone 30000 on emi 12 months") become EMI plans
+   * instead of entries that cut the balance. Returns the other entries.
+   */
+  function applyEmiPurchases(entries: Transaction[]): Transaction[] {
+    const useNotes = entries.length === 1;
+    const plans: Loan[] = [];
+    const rest = entries.filter(tx => {
+      if (tx.type === 'income' || tx.type === 'investment' || tx.type === 'transfer') return true;
+      const purchase = detectEmiPurchase(useNotes ? `${tx.title} ${tx.notes || ''}` : tx.title);
+      if (!purchase) return true;
+      plans.push(emiPlanFor(tx, purchase, uid()));
+      return false;
+    });
+    addEmiPlans(plans);
+    return rest;
   }
 
   /** Asks which card an entry belongs to, then links it (spend) or points the payment at it. */
@@ -2200,7 +2246,8 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
 
   /** EMI entries typed or spoken in Quick add reduce the loan they pay. */
   function recordEmiPayments(entries: Transaction[]) {
-    const emis = entries.filter(tx => tx.type === 'emi');
+    // An EMI charged to a credit card is part of the card's dues, not a loan payment from the bank.
+    const emis = entries.filter(tx => tx.type === 'emi' && !tx.linkedCreditCardId);
     if (!emis.length) return;
     const notes: string[] = [];
     let loans = state.loans;

@@ -129,6 +129,8 @@ function renderHisabTabScreen(app: HisabAppContextType, tab: Tab, openHisabTab: 
           addLoan={app.addLoan}
           payEmi={app.payEmi}
           removeLoan={app.removeLoan}
+          getCardDues={app.getCardDues}
+          recordCardPayment={app.recordCardPayment}
         />
       );
     case 'invest':

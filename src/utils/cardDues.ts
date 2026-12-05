@@ -3,19 +3,25 @@ import { fromPaise, toPaise } from './money';
 
 /**
  * A card's dues as a running balance: the amount due when tracking started, plus every spend
- * charged to it since, minus card refunds and bill payments since.
+ * charged to it since, minus card refunds and bill payments since. Never below zero: a payment
+ * larger than the tracked dues cleared older dues the app did not know about.
  */
 export function cardDues(card: CreditCard, transactions: readonly Transaction[]) {
   const since = card.duesSince || '';
-  let paise = toPaise(card.currentOutstanding || 0);
+  const moves: { date: string; paise: number }[] = [];
   for (const tx of transactions) {
-    if ((tx.date || '') < since) continue;
+    const date = tx.date || '';
+    if (date < since) continue;
     if (tx.type === 'transfer') {
-      if (tx.cardPaymentFor === card.id) paise -= toPaise(tx.amount);
+      if (tx.cardPaymentFor === card.id) moves.push({ date, paise: -toPaise(tx.amount) });
     } else if (tx.linkedCreditCardId === card.id) {
-      paise += tx.type === 'income' ? -toPaise(tx.amount) : toPaise(tx.amount);
+      moves.push({ date, paise: tx.type === 'income' ? -toPaise(tx.amount) : toPaise(tx.amount) });
     }
   }
+  // In date order; on the same day, charges before payments.
+  moves.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : b.paise - a.paise));
+  let paise = toPaise(card.currentOutstanding || 0);
+  for (const m of moves) paise = Math.max(0, paise + m.paise);
   return fromPaise(paise);
 }
 

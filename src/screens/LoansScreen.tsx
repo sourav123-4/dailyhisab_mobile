@@ -15,12 +15,15 @@ import {
 } from 'react-native';
 import { KeyboardAvoidingView } from '../components/KeyboardAvoidingView';
 import { Button, Field, money } from '../components/UI';
-import { HisabPatch, HisabState, Loan } from '../types';
+import { CreditCard, HisabPatch, HisabState, Loan } from '../types';
+import { minimumDue } from '../utils/cardDues';
 import { useAppTheme } from '../theme/appTheme';
 import { AppIcon } from '../components/AppIcon';
 import { useHisabAction } from '../navigation/HisabAppContext';
 import { isLoanActive } from '../utils/loans';
 import { useSheetBottomPadding } from '../components/useSheetBottomPadding';
+
+const ordinal = (n: number) => (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 
 export const LoansScreen = React.memo(function LoansScreen({
   state,
@@ -30,6 +33,8 @@ export const LoansScreen = React.memo(function LoansScreen({
   addLoan,
   payEmi,
   removeLoan,
+  getCardDues = () => 0,
+  recordCardPayment,
 }: {
   state: HisabState;
   form: any;
@@ -38,6 +43,8 @@ export const LoansScreen = React.memo(function LoansScreen({
   addLoan: (payload?: Partial<Loan> & { creditToBalance?: boolean }) => void;
   payEmi: (loan: Loan) => void;
   removeLoan: (id: string) => void;
+  getCardDues?: (cardId: string) => number;
+  recordCardPayment?: (card: CreditCard, amount?: number) => void;
 }) {
   const theme = useAppTheme();
   const sheetBottomPadding = useSheetBottomPadding();
@@ -175,6 +182,28 @@ export const LoansScreen = React.memo(function LoansScreen({
     };
   }, [displayLoans]);
 
+  // Credit card dues: spends not paid yet. They are owed, so they are listed here; the balance
+  // goes down only when the bill is paid.
+  const cardsWithDues = useMemo(
+    () => (state.creditCards || []).map(card => ({ card, dues: getCardDues(card.id) })).filter(c => c.dues > 0),
+    [state.creditCards, getCardDues],
+  );
+  const cardDuesTotal = cardsWithDues.reduce((sum, c) => sum + c.dues, 0);
+
+  const handlePayCard = (card: CreditCard, dues: number) => {
+    if (!recordCardPayment) return;
+    const min = minimumDue(dues);
+    Alert.alert(
+      `Pay ${card.name}`,
+      `Due now: ${money(dues, state.currency)}. The amount you pay is cut from your balance.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        ...(min < dues ? [{ text: `Minimum ${money(min, state.currency)}`, onPress: () => recordCardPayment(card, min) }] : []),
+        { text: `Pay full ${money(dues, state.currency)}`, onPress: () => recordCardPayment(card, dues) },
+      ],
+    );
+  };
+
   // Lenders list
   const lenders = useMemo(() => {
     const set = new Set<string>();
@@ -261,12 +290,13 @@ export const LoansScreen = React.memo(function LoansScreen({
 
         {/* Large Amount */}
         <Text style={styles.heroAmount} numberOfLines={1}>
-          {hideRemaining ? '••••••••' : money(loanStats.totalRemaining, state.currency)}
+          {hideRemaining ? '••••••••' : money(loanStats.totalRemaining + cardDuesTotal, state.currency)}
         </Text>
 
         {/* Subtext info */}
         <Text style={styles.heroSubText}>
           {loanStats.activeLoanCount} active accounts • {money(loanStats.totalMonthlyEmi, state.currency)}/mo EMI
+          {cardDuesTotal > 0 ? ` • card dues ${hideRemaining ? '••••' : money(cardDuesTotal, state.currency)}` : ''}
         </Text>
 
         {/* Progress Bar */}
@@ -386,6 +416,39 @@ export const LoansScreen = React.memo(function LoansScreen({
           </Text>
         </View>
       </View>
+
+      {/* CREDIT CARD DUES: owed, cut from the balance only when the bill is paid */}
+      {cardsWithDues.length > 0 ? (
+        <View style={[styles.controlCard, { backgroundColor: theme.surface, borderColor: theme.borderSoft || theme.border }]}>
+          <View>
+            <Text style={[styles.sectionHeading, { color: theme.text }]}>Credit card dues</Text>
+            <Text style={[styles.sectionSubHeading, { color: theme.subtle }]}>
+              {money(cardDuesTotal, state.currency)} to pay later • not cut from your balance until you pay
+            </Text>
+          </View>
+          {cardsWithDues.map(({ card, dues }) => (
+            <View key={card.id} style={styles.cardDuesRow}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[styles.cardDuesName, { color: theme.text }]} numberOfLines={1}>{card.name}</Text>
+                <Text style={[styles.sectionSubHeading, { color: theme.subtle }]} numberOfLines={1}>
+                  Due {hideRemaining ? '••••' : money(dues, state.currency)}{card.dueDay ? ` • by the ${card.dueDay}${ordinal(card.dueDay)}` : ''}
+                </Text>
+              </View>
+              {recordCardPayment ? (
+                <TouchableOpacity
+                  onPress={() => handlePayCard(card, dues)}
+                  style={[styles.cardPayBtn, { backgroundColor: theme.primary }]}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Pay ${card.name} bill`}
+                >
+                  <Text style={styles.cardPayBtnText}>Pay bill</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          ))}
+        </View>
+      ) : null}
 
       {/* 3. SECTION CONTROL & SUBTABS */}
       <View
@@ -1181,6 +1244,25 @@ const styles = StyleSheet.create({
   },
 
   /* 3. SECTION CONTROL & SUBTABS */
+  cardDuesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  cardDuesName: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  cardPayBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  cardPayBtnText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '800',
+  },
   controlCard: {
     borderRadius: 18,
     borderWidth: 1,
