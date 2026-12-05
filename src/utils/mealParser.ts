@@ -348,7 +348,7 @@ function describe(food: FoodEntry, qty: QtyHit | undefined, grams: number, size:
  */
 export function parseMeal(text: string): ParsedMeal {
   const clean = correctSpelling(normalizeFoodText(text)).text;
-  const rawItems: (MealItem & { seg: string })[] = [];
+  const rawItems: (MealItem & { seg: string; explicit: boolean })[] = [];
   const unmatched: string[] = [];
   const unknownWords: string[] = [];
   if (!clean) return { items: [], unmatched, unknownWords };
@@ -405,6 +405,7 @@ export function parseMeal(text: string): ParsedMeal {
 
       rawItems.push({
         seg,
+        explicit: !!qty,
         foodId: resolvedFood.id,
         name: resolvedFood.name,
         amount: describe(resolvedFood, qty, grams, size),
@@ -424,9 +425,14 @@ export function parseMeal(text: string): ParsedMeal {
 
   // "sattu 50gm with water" or "1 scoop whey with water": omit redundant 0-kcal water when paired with other foods.
   const hasNonWater = rawItems.some(i => i.foodId !== 'water');
+  // "tea with milk and sugar" is one drink: chai and coffee already include them. Milk or sugar
+  // with its own amount ("chai with 2 spoon sugar") is still counted.
+  const drinkSegs = new Set(rawItems.filter(i => i.foodId === 'tea' || i.foodId === 'coffee').map(i => i.seg));
+  const inDrink = (i: { seg: string; foodId?: string; explicit: boolean }) =>
+    !i.explicit && (i.foodId === 'milk' || i.foodId === 'sugar') && (drinkSegs.has(i.seg) || drinkSegs.size > 0 && rawItems.length <= 3);
   const items: MealItem[] = rawItems
-    .filter(i => !(hasNonWater && i.foodId === 'water'))
-    .map(({ seg: _seg, ...item }) => item);
+    .filter(i => !(hasNonWater && i.foodId === 'water') && !inDrink(i))
+    .map(({ seg: _seg, explicit: _explicit, ...item }) => item);
 
   return { items, unmatched, unknownWords };
 }

@@ -78,7 +78,7 @@ export const INDIAN_FOODS: FoodEntry[] = [
   food('bread', 'White bread', ['bread', 'white bread', 'toast', 'pauruti', 'pau ruti', 'pav', 'pao', 'bun', 'পাউরুটি', 'ब्रेड'], [265, 9, 49, 3.2], ['slice', 25, '1 slice (25 g)'], { piece: 25 }),
   food('brown_bread', 'Brown bread', ['brown bread', 'whole wheat bread', 'multigrain bread', 'atta bread'], [250, 10, 43, 3.5], ['slice', 28, '1 slice (28 g)'], { piece: 28 }),
   food('dosa', 'Plain dosa', ['dosa', 'plain dosa', 'dosai', 'डोसा'], [170, 4, 28, 4.5], ['piece', 90, '1 dosa (90 g)']),
-  food('masala_dosa', 'Masala dosa', ['masala dosa', 'मसाला डोसा'], [165, 3.5, 24, 6], ['piece', 180, '1 dosa (180 g)']),
+  food('masala_dosa', 'Masala dosa', ['masala dosa', 'मसाला डोसा'], [165, 3.5, 24, 6], ['piece', 220, '1 dosa (220 g)']),
   food('idli', 'Idli', ['idli', 'idly', 'इडली'], [132, 4, 28, 0.5], ['piece', 40, '1 idli (40 g)']),
   food('vada', 'Medu vada', ['vada', 'medu vada', 'wada', 'वड़ा'], [300, 9, 30, 16], ['piece', 50, '1 vada (50 g)']),
   food('uttapam', 'Uttapam', ['uttapam', 'uthappam'], [160, 4.5, 26, 4.5], ['piece', 130, '1 uttapam (130 g)']),
@@ -105,7 +105,7 @@ export const INDIAN_FOODS: FoodEntry[] = [
   food('khakhra', 'Khakhra', ['khakhra', 'khakra', 'खाखरा'], [420, 11, 62, 14], ['piece', 15, '1 khakhra (15 g)']),
   food('chikki', 'Peanut chikki', ['chikki', 'gajak', 'til chikki', 'peanut chikki', 'चिक्की', 'গজক'], [500, 13, 55, 25], ['piece', 20, '1 piece (20 g)']),
   food('upma', 'Upma', ['upma', 'uppma', 'उपमा'], [140, 3.5, 20, 5], ['bowl', 200, '1 bowl (200 g)'], CURRY),
-  food('poha', 'Poha', ['poha', 'pohe', 'चिवड़ा पोहा', 'पोहा'], [150, 3, 25, 4.5], ['bowl', 180, '1 bowl (180 g)'], CURRY),
+  food('poha', 'Poha', ['poha', 'pohe', 'चिवड़ा पोहा', 'पोहा'], [150, 3, 25, 4.5], ['bowl', 180, '1 bowl (180 g)'], { ...CURRY, plate: 180 }),
   food('oats', 'Oats (dry)', ['oats', 'oatmeal', 'rolled oats', 'porridge', 'daliya oats', 'ওটস', 'ओट्स'], [389, 13, 67, 7], ['bowl', 40, '1 bowl (40 g dry)'], { cup: 80, tbsp: 8 }),
   food('masala_oats', 'Masala oats (cooked)', ['masala oats', 'saffola masala oats', 'cooked oats'], [115, 3.5, 19, 2.5], ['bowl', 200, '1 bowl (200 g)'], CURRY),
   food('daliya', 'Daliya (cooked)', ['daliya', 'dalia', 'broken wheat', 'दलिया'], [110, 3.5, 21, 1.5], ['bowl', 200, '1 bowl (200 g)'], CURRY),
@@ -238,11 +238,13 @@ export const INDIAN_FOODS: FoodEntry[] = [
   food('chia_seeds', 'Chia / flax seeds', ['chia seeds', 'chia', 'flax seeds', 'flaxseed', 'pumpkin seeds', 'sunflower seeds', 'seeds'], [490, 17, 42, 31], ['tbsp', 12, '1 tbsp (12 g)'], { tsp: 4 }),
 
   // ---------- Snacks and street food ----------
-  food('samosa', 'Samosa / singara', ['samosa', 'samosas', 'singara', 'shingara', 'singhara', 'শিঙাড়া', 'সিঙ্গারা', 'समोसा'], [300, 5, 32, 17], ['piece', 55, '1 samosa (55 g)']),
+  food('samosa', 'Samosa', ['samosa', 'samosas', 'समोसा'], [300, 5, 32, 17], ['piece', 85, '1 samosa (85 g)']),
+  // The Bengali singara is smaller than a north-Indian samosa.
+  food('singara', 'Singara', ['singara', 'shingara', 'singhara', 'শিঙাড়া', 'সিঙ্গারা'], [300, 5, 32, 17], ['piece', 60, '1 singara (60 g)']),
   food('phuchka', 'Phuchka / pani puri', ['phuchka', 'fuchka', 'puchka', 'pani puri', 'panipuri', 'golgappa', 'gol gappa', 'gupchup', 'ফুচকা', 'पानी पूरी', 'गोलगप्पा'], [180, 3.5, 30, 5.5], ['piece', 18, '1 puri (18 g)'], { plate: 108 }),
   food('bhel_puri', 'Bhel puri / chaat', ['bhel', 'bhel puri', 'bhelpuri', 'papri chaat', 'chaat', 'aloo chaat', 'churmur', 'dahi puri', 'sev puri', 'चाट', 'भेल पूरी'], [195, 5, 29, 6.5], ['plate', 150, '1 plate (150 g)'], { bowl: 150 }),
   food('pav_bhaji', 'Pav bhaji', ['pav bhaji', 'pao bhaji', 'पाव भाजी'], [170, 4, 23, 7], ['plate', 350, '1 plate (2 pav + bhaji, 350 g)']),
-  food('vada_pav', 'Vada pav', ['vada pav', 'wada pav', 'vada pao', 'वड़ा पाव'], [270, 6, 36, 11.5], ['piece', 150, '1 vada pav (150 g)']),
+  food('vada_pav', 'Vada pav', ['vada pav', 'wada pav', 'vada pao', 'वड़ा पाव'], [270, 6, 36, 11.5], ['piece', 120, '1 vada pav (120 g)']),
   food('pakora', 'Pakora / beguni / telebhaja', ['pakora', 'pakoda', 'pakode', 'bhajia', 'bhajiya', 'beguni', 'peyaji', 'piyaji', 'onion pakora', 'telebhaja', 'tele bhaja', 'fuluri', 'phuluri', 'বেগুনি', 'পেঁয়াজি', 'তেলেভাজা', 'পকোড়া', 'पकोड़ा', 'पकौड़ा'], [300, 6, 28, 18], ['piece', 30, '1 piece (30 g)'], { plate: 150 }),
   food('chop', 'Chop (aloo / vegetable)', ['chop', 'aloo chop', 'alur chop', 'vegetable chop', 'veg chop', 'mochar chop', 'আলুর চপ', 'চপ', 'ভেজিটেবল চপ'], [250, 4.5, 30, 12.5], ['piece', 60, '1 chop (60 g)']),
   food('aloo_tikki', 'Aloo tikki', ['aloo tikki', 'alu tikki', 'tikki', 'आलू टिक्की'], [220, 3.5, 27, 11], ['piece', 60, '1 tikki (60 g)']),
