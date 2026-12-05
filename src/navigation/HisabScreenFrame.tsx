@@ -159,6 +159,7 @@ function renderHisabTabScreen(app: HisabAppContextType, tab: Tab, openHisabTab: 
           addSalary={app.addSalary}
           creditSalary={app.creditSalary}
           removeSalary={app.removeSalary}
+          updateSalary={app.updateSalary}
           addFromLine={text => app.addFromLine('salary', text)}
         />
       );
@@ -200,6 +201,7 @@ function renderHisabTabScreen(app: HisabAppContextType, tab: Tab, openHisabTab: 
           removeGoal={app.removeGoal}
           contributeGoal={app.contributeGoal}
           addSplitExpense={app.addSplitExpense}
+          patch={app.patch}
         />
       );
     case 'budgets':

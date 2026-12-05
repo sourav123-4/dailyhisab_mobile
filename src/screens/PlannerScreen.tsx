@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { KeyboardAvoidingView } from '../components/KeyboardAvoidingView';
 import { Button, Card, ChipRow, DatePickerField, Empty, Field, money } from '../components/UI';
-import { BillCalendarEvent, CreditCard, FinanceInsight, HisabState, SavingsGoal } from '../types';
+import { BillCalendarEvent, CreditCard, FinanceInsight, HisabPatch, HisabState, SavingsGoal } from '../types';
 import { useAppTheme } from '../theme/appTheme';
 import { AppIcon, IconName } from '../components/AppIcon';
 import { useHisabAction } from '../navigation/HisabAppContext';
@@ -44,6 +44,7 @@ export const PlannerScreen = React.memo(function PlannerScreen({
   removeGoal = () => undefined,
   contributeGoal = () => undefined,
   addSplitExpense = () => undefined,
+  patch,
 }: {
   state: HisabState;
   currentMonth: string;
@@ -66,6 +67,8 @@ export const PlannerScreen = React.memo(function PlannerScreen({
   removeGoal?: (id: string) => void;
   contributeGoal?: (goal: SavingsGoal) => void;
   addSplitExpense?: () => void;
+  /** Saves edits to goals, recurring payments and cards. */
+  patch?: HisabPatch;
 }) {
   const theme = useAppTheme();
   const sheetBottomPadding = useSheetBottomPadding();
@@ -111,30 +114,131 @@ export const PlannerScreen = React.memo(function PlannerScreen({
   const activeRecCount = state.recurringRules.filter(r => r.active).length;
   const goalsProgressPct = totalGoalsTarget > 0 ? Math.min(100, Math.round((totalGoalsSaved / totalGoalsTarget) * 100)) : 0;
 
+  // Editing: the add forms open filled in with the item, and saving updates it instead of adding.
+  const [editingGoalId, setEditingGoalId] = useState<string | null>(null);
+  const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
+  const [editingCardId, setEditingCardId] = useState<string | null>(null);
+  const num = (v: unknown) => Number(String(v ?? '').replace(/[^0-9.]/g, '')) || 0;
+  const GOAL_FIELDS = { goalName: '', goalTarget: '', goalCurrent: '', goalMonthly: '', goalDate: '' };
+  const REC_FIELDS = { recTitle: '', recAmount: '', recDay: '', recCategory: '' };
+  const CARD_FIELDS = { cardName: '', cardBank: '', cardLimit: '', cardOutstanding: '', cardDue: '' };
+
+  const openEditGoal = (goal: SavingsGoal) => {
+    setEditingGoalId(goal.id);
+    setForm({
+      ...form,
+      goalName: goal.name,
+      goalTarget: String(goal.targetAmount || ''),
+      goalCurrent: String(goal.currentAmount || ''),
+      goalMonthly: goal.monthlyContribution ? String(goal.monthlyContribution) : '',
+      goalDate: goal.targetDate || '',
+    });
+    setGoalModalVisible(true);
+  };
+  const openEditRule = (rule: HisabState['recurringRules'][number]) => {
+    setEditingRuleId(rule.id);
+    setForm({ ...form, recTitle: rule.title, recAmount: String(rule.amount || ''), recDay: String(rule.dayOfMonth || ''), recCategory: rule.category || '' });
+    setRecModalVisible(true);
+  };
+  const openEditCard = (card: CreditCard) => {
+    setEditingCardId(card.id);
+    setForm({
+      ...form,
+      cardName: card.name,
+      cardBank: card.bank || '',
+      cardLimit: card.limit ? String(card.limit) : '',
+      cardOutstanding: String(getCardDues(card.id) || ''),
+      cardDue: card.dueDay ? String(card.dueDay) : '',
+    });
+    setCardModalVisible(true);
+  };
+  const closeGoalModal = () => {
+    setGoalModalVisible(false);
+    if (editingGoalId) { setEditingGoalId(null); setForm({ ...form, ...GOAL_FIELDS }); }
+  };
+  const closeRecModal = () => {
+    setRecModalVisible(false);
+    if (editingRuleId) { setEditingRuleId(null); setForm({ ...form, ...REC_FIELDS }); }
+  };
+  const closeCardModal = () => {
+    setCardModalVisible(false);
+    if (editingCardId) { setEditingCardId(null); setForm({ ...form, ...CARD_FIELDS }); }
+  };
+
   const handleAddGoal = () => {
-    if (!form.goalName || !Number(String(form.goalTarget || '').replace(/[^0-9.]/g, ''))) {
+    if (!form.goalName || !num(form.goalTarget)) {
       Alert.alert('Missing details', 'Please enter a goal name and target amount.');
       return;
     }
-    addGoal();
+    if (editingGoalId && patch) {
+      const targetAmount = num(form.goalTarget);
+      const currentAmount = Math.min(targetAmount, num(form.goalCurrent));
+      patch(current => ({
+        savingsGoals: current.savingsGoals.map(g => (g.id !== editingGoalId ? g : {
+          ...g,
+          name: form.goalName.trim(),
+          targetAmount,
+          currentAmount,
+          monthlyContribution: num(form.goalMonthly),
+          targetDate: form.goalDate || '',
+          status: currentAmount >= targetAmount ? 'completed' : 'active',
+        })),
+      }));
+      setEditingGoalId(null);
+      setForm({ ...form, ...GOAL_FIELDS });
+    } else {
+      addGoal();
+    }
     setGoalModalVisible(false);
   };
 
   const handleAddRecurring = () => {
-    if (!form.recTitle || !Number(String(form.recAmount || '').replace(/[^0-9.]/g, ''))) {
+    if (!form.recTitle || !num(form.recAmount)) {
       Alert.alert('Missing details', 'Please enter a payment name and amount.');
       return;
     }
-    addRecurring();
+    if (editingRuleId && patch) {
+      patch(current => ({
+        recurringRules: current.recurringRules.map(r => (r.id !== editingRuleId ? r : {
+          ...r,
+          title: form.recTitle.trim(),
+          amount: num(form.recAmount),
+          dayOfMonth: Math.min(31, Math.max(1, Math.round(num(form.recDay) || r.dayOfMonth || 1))),
+          category: form.recCategory || r.category,
+        })),
+      }));
+      setEditingRuleId(null);
+      setForm({ ...form, ...REC_FIELDS });
+    } else {
+      addRecurring();
+    }
     setRecModalVisible(false);
   };
 
   const handleAddCard = () => {
-    if (!form.cardName || !Number(String(form.cardLimit || '').replace(/[^0-9.]/g, ''))) {
+    if (!form.cardName || (!editingCardId && !num(form.cardLimit))) {
       Alert.alert('Missing details', 'Please enter card name and credit limit.');
       return;
     }
-    addCreditCard();
+    if (editingCardId && patch) {
+      // Dues entered here replace what the card owes now; spends already recorded stay as they are.
+      const duesNow = getCardDues(editingCardId);
+      const entered = form.cardOutstanding === '' ? duesNow : num(form.cardOutstanding);
+      patch(current => ({
+        creditCards: current.creditCards.map(c => (c.id !== editingCardId ? c : {
+          ...c,
+          name: form.cardName.trim(),
+          bank: form.cardBank || '',
+          limit: num(form.cardLimit),
+          dueDay: Math.min(31, Math.max(1, Math.round(num(form.cardDue) || c.dueDay || 20))),
+          currentOutstanding: Math.max(0, (c.currentOutstanding || 0) + entered - duesNow),
+        })),
+      }));
+      setEditingCardId(null);
+      setForm({ ...form, ...CARD_FIELDS });
+    } else {
+      addCreditCard();
+    }
     setCardModalVisible(false);
   };
 
@@ -501,6 +605,17 @@ export const PlannerScreen = React.memo(function PlannerScreen({
                         </Text>
                       </TouchableOpacity>
 
+                      {patch ? (
+                        <TouchableOpacity
+                          onPress={() => openEditGoal(goal)}
+                          activeOpacity={0.8}
+                          accessibilityLabel={`Edit ${goal.name}`}
+                          style={[styles.deleteIconBtn, { backgroundColor: theme.surfaceAlt, borderColor: theme.border }]}
+                        >
+                          <AppIcon name="edit" size={14} color={theme.text} />
+                        </TouchableOpacity>
+                      ) : null}
+
                       <TouchableOpacity
                         onPress={() => confirmDelete(`goal "${goal.name}"`, () => removeGoal(goal.id))}
                         activeOpacity={0.8}
@@ -602,6 +717,17 @@ export const PlannerScreen = React.memo(function PlannerScreen({
                         <Text style={[styles.quickActionText, { color: rule.autoAdd ? theme.primary : theme.text }]}>
                           {rule.autoAdd ? 'Auto-add on' : 'Auto-add off'}
                         </Text>
+                      </TouchableOpacity>
+                    ) : null}
+
+                      {patch ? (
+                      <TouchableOpacity
+                        onPress={() => openEditRule(rule)}
+                        activeOpacity={0.8}
+                        accessibilityLabel={`Edit ${rule.title}`}
+                        style={[styles.deleteIconBtn, { backgroundColor: theme.surfaceAlt, borderColor: theme.border }]}
+                      >
+                        <AppIcon name="edit" size={14} color={theme.text} />
                       </TouchableOpacity>
                     ) : null}
 
@@ -727,6 +853,17 @@ export const PlannerScreen = React.memo(function PlannerScreen({
                         </Text>
                       </TouchableOpacity>
 
+                      {patch ? (
+                        <TouchableOpacity
+                          onPress={() => openEditCard(card)}
+                          activeOpacity={0.8}
+                          accessibilityLabel={`Edit ${card.name}`}
+                          style={[styles.deleteIconBtn, { backgroundColor: theme.surfaceAlt, borderColor: theme.border }]}
+                        >
+                          <AppIcon name="edit" size={14} color={theme.text} />
+                        </TouchableOpacity>
+                      ) : null}
+
                       <TouchableOpacity
                         onPress={() => confirmDelete(`card "${card.name}"`, () => removeCreditCard(card.id))}
                         activeOpacity={0.8}
@@ -835,7 +972,7 @@ export const PlannerScreen = React.memo(function PlannerScreen({
       {/* ========================================================================= */}
 
       {/* Add Goal Modal */}
-      <Modal visible={goalModalVisible} transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={() => setGoalModalVisible(false)}>
+      <Modal visible={goalModalVisible} transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={closeGoalModal}>
         <KeyboardAvoidingView
           behavior="padding"
           keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}
@@ -846,7 +983,7 @@ export const PlannerScreen = React.memo(function PlannerScreen({
             <View style={[styles.modalHandle, { backgroundColor: theme.border }]} />
             <View style={styles.modalHead}>
               <View>
-                <Text style={[styles.modalTitle, { color: theme.text }]}>New Savings Goal</Text>
+                <Text style={[styles.modalTitle, { color: theme.text }]}>{editingGoalId ? 'Edit Savings Goal' : 'New Savings Goal'}</Text>
                 <Text style={[styles.modalSub, { color: theme.muted }]}>Define milestone target & timeline</Text>
               </View>
               <TouchableOpacity
@@ -902,7 +1039,7 @@ export const PlannerScreen = React.memo(function PlannerScreen({
                 />
               </View>
               <View style={{ marginTop: 10 }}>
-                <Button label="Save Goal" icon="plus" onPress={handleAddGoal} />
+                <Button label={editingGoalId ? 'Save Changes' : 'Save Goal'} icon={editingGoalId ? 'check' : 'plus'} onPress={handleAddGoal} />
               </View>
             </ScrollView>
           </View>
@@ -910,7 +1047,7 @@ export const PlannerScreen = React.memo(function PlannerScreen({
       </Modal>
 
       {/* Add Recurring Modal */}
-      <Modal visible={recModalVisible} transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={() => setRecModalVisible(false)}>
+      <Modal visible={recModalVisible} transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={closeRecModal}>
         <KeyboardAvoidingView
           behavior="padding"
           keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}
@@ -921,7 +1058,7 @@ export const PlannerScreen = React.memo(function PlannerScreen({
             <View style={[styles.modalHandle, { backgroundColor: theme.border }]} />
             <View style={styles.modalHead}>
               <View>
-                <Text style={[styles.modalTitle, { color: theme.text }]}>Add Recurring Rule</Text>
+                <Text style={[styles.modalTitle, { color: theme.text }]}>{editingRuleId ? 'Edit Recurring Payment' : 'Add Recurring Rule'}</Text>
                 <Text style={[styles.modalSub, { color: theme.muted }]}>Set up auto-repeat bill or subscription</Text>
               </View>
               <TouchableOpacity
@@ -968,7 +1105,7 @@ export const PlannerScreen = React.memo(function PlannerScreen({
                 />
               </View>
               <View style={{ marginTop: 10 }}>
-                <Button label="Save Recurring Rule" icon="plus" onPress={handleAddRecurring} />
+                <Button label={editingRuleId ? 'Save Changes' : 'Save Recurring Rule'} icon={editingRuleId ? 'check' : 'plus'} onPress={handleAddRecurring} />
               </View>
             </ScrollView>
           </View>
@@ -1041,7 +1178,7 @@ export const PlannerScreen = React.memo(function PlannerScreen({
         </KeyboardAvoidingView>
       </Modal>
 
-      <Modal visible={cardModalVisible} transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={() => setCardModalVisible(false)}>
+      <Modal visible={cardModalVisible} transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={closeCardModal}>
         <KeyboardAvoidingView
           behavior="padding"
           keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}
@@ -1052,7 +1189,7 @@ export const PlannerScreen = React.memo(function PlannerScreen({
             <View style={[styles.modalHandle, { backgroundColor: theme.border }]} />
             <View style={styles.modalHead}>
               <View>
-                <Text style={[styles.modalTitle, { color: theme.text }]}>Add Credit Card</Text>
+                <Text style={[styles.modalTitle, { color: theme.text }]}>{editingCardId ? 'Edit Credit Card' : 'Add Credit Card'}</Text>
                 <Text style={[styles.modalSub, { color: theme.muted }]}>Track credit limit, balance & due dates</Text>
               </View>
               <TouchableOpacity
@@ -1093,7 +1230,7 @@ export const PlannerScreen = React.memo(function PlannerScreen({
               </View>
               <View style={styles.formRow2}>
                 <Field
-                  label="Current Outstanding"
+                  label={editingCardId ? 'Due right now' : 'Current Outstanding'}
                   value={form.cardOutstanding || ''}
                   onChangeText={v => setForm({ ...form, cardOutstanding: v })}
                   placeholder="Outstanding ₹"
@@ -1108,7 +1245,7 @@ export const PlannerScreen = React.memo(function PlannerScreen({
                 />
               </View>
               <View style={{ marginTop: 10 }}>
-                <Button label="Save Credit Card" icon="plus" onPress={handleAddCard} />
+                <Button label={editingCardId ? 'Save Changes' : 'Save Credit Card'} icon={editingCardId ? 'check' : 'plus'} onPress={handleAddCard} />
               </View>
             </ScrollView>
           </View>

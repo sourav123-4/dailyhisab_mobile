@@ -42,6 +42,8 @@ export const WeightTrackerScreen = () => {
     bodyMeasurements,
     meals,
     logWeight,
+    updateWeight,
+    deleteWeight,
     logMeasurement,
     logWater,
     deleteMeal,
@@ -107,12 +109,39 @@ export const WeightTrackerScreen = () => {
   const heightM = (profile.heightCm || 178) / 100;
   const bmi = (profile.currentWeightKg / (heightM * heightM)).toFixed(1);
 
+  const [editingWeightId, setEditingWeightId] = useState<string | null>(null);
+
   const handleSaveWeight = async () => {
     const w = parseFloat(newWeight);
     if (!w || isNaN(w)) return;
-    await logWeight(w, weightNotes);
+    if (editingWeightId) await updateWeight(editingWeightId, w, weightNotes);
+    else await logWeight(w, weightNotes);
     setWeightInputModal(false);
+    setEditingWeightId(null);
     setWeightNotes('');
+  };
+
+  const closeWeightModal = () => {
+    setWeightInputModal(false);
+    if (editingWeightId) {
+      setEditingWeightId(null);
+      setWeightNotes('');
+      setNewWeight(profile.currentWeightKg.toString());
+    }
+  };
+
+  const openEditWeight = (entry: { id: string; weightKg: number; notes?: string }) => {
+    setEditingWeightId(entry.id);
+    setNewWeight(String(entry.weightKg));
+    setWeightNotes(entry.notes || '');
+    setWeightInputModal(true);
+  };
+
+  const confirmDeleteWeight = (entry: { id: string; weightKg: number; date: string }) => {
+    Alert.alert('Delete this weigh-in?', `${entry.weightKg} ${profile.unit} on ${entry.date}`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => deleteWeight(entry.id) },
+    ]);
   };
 
   const handleSaveMeasurement = async () => {
@@ -645,21 +674,41 @@ export const WeightTrackerScreen = () => {
               </Text>
               <Text style={[styles.historyNotes, { color: theme.muted }]}>{entry.notes}</Text>
             </View>
-            <Text style={[styles.historyWeight, { color: theme.primary }]}>
-              {entry.weightKg} {profile.unit}
-            </Text>
+            <View style={styles.historyRight}>
+              <Text style={[styles.historyWeight, { color: theme.primary }]}>
+                {entry.weightKg} {profile.unit}
+              </Text>
+              <TouchableOpacity
+                onPress={() => openEditWeight(entry)}
+                hitSlop={8}
+                style={[styles.historyIconBtn, { backgroundColor: theme.surfaceAlt }]}
+                accessibilityRole="button"
+                accessibilityLabel={`Edit weigh-in of ${entry.date}`}
+              >
+                <AppIcon name="edit" size={13} color={theme.text} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => confirmDeleteWeight(entry)}
+                hitSlop={8}
+                style={[styles.historyIconBtn, { backgroundColor: theme.dangerSoft }]}
+                accessibilityRole="button"
+                accessibilityLabel={`Delete weigh-in of ${entry.date}`}
+              >
+                <AppIcon name="trash" size={13} color={theme.danger} />
+              </TouchableOpacity>
+            </View>
           </View>
         ))}
       </ScrollView>
 
       {/* Log Weight Modal */}
-      <Modal visible={weightInputModal} transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={() => setWeightInputModal(false)}>
+      <Modal visible={weightInputModal} transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={closeWeightModal}>
         <KeyboardAvoidingView
           behavior="padding"
           style={styles.modalOverlay}
         >
           <View style={[styles.modalCard, { paddingBottom: sheetBottomPadding, backgroundColor: theme.surface, borderColor: theme.borderSoft }]}>
-            <Text style={[styles.modalTitle, { color: theme.text }]}>LOG TODAY'S WEIGHT</Text>
+            <Text style={[styles.modalTitle, { color: theme.text }]}>{editingWeightId ? 'EDIT WEIGH-IN' : "LOG TODAY'S WEIGHT"}</Text>
 
             <View style={styles.weightInputRow}>
               <TextInput
@@ -683,7 +732,7 @@ export const WeightTrackerScreen = () => {
             <View style={styles.modalBtnRow}>
               <TouchableOpacity
                 style={[styles.modalCancelBtn, { backgroundColor: theme.surfaceAlt }]}
-                onPress={() => setWeightInputModal(false)}
+                onPress={closeWeightModal}
               >
                 <Text style={[styles.modalCancelText, { color: theme.muted }]}>Cancel</Text>
               </TouchableOpacity>
@@ -1075,6 +1124,18 @@ const styles = StyleSheet.create({
   historyNotes: {
     fontSize: 11,
     marginTop: 2,
+  },
+  historyRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  historyIconBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   historyWeight: {
     fontSize: 15,

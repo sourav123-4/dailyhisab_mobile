@@ -263,6 +263,8 @@ export type HisabAppContextType = {
   addSalary: (customPayload?: Partial<SalaryRecord>) => boolean;
   creditSalary: (record: SalaryRecord) => void;
   removeSalary: (id: string) => void;
+  /** Saves the salary form over an existing record; its Daily Hisab entry follows. */
+  updateSalary: (id: string) => boolean;
   addDebt: (payload?: any) => void;
   settleDebt: (id: string, amount: number, details?: { date?: string; note?: string }) => void;
   updateDebt: (id: string, changes: DebtEdit) => void;
@@ -2541,6 +2543,54 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     return true;
   }
 
+  function updateSalary(id: string): boolean {
+    const rec = state.salary.find(r => r.id === id);
+    if (!rec) return false;
+    const gross = numeric(form.salGross);
+    const deductions = numeric(form.salDeduct);
+    const net = numeric(form.salNet || gross - deductions);
+    if (!net) {
+      Alert.alert('Salary amount needed', 'Enter the gross salary or the net amount you received.');
+      return false;
+    }
+    const status = (form.salStatus as 'credited' | 'pending') || rec.status;
+    const next: SalaryRecord = {
+      ...rec,
+      monthYear: form.salMonth || rec.monthYear,
+      company: (form.salCompany || rec.company).trim(),
+      grossAmount: gross || net,
+      deductions,
+      netAmount: net,
+      status,
+      receivedDate: status === 'credited' ? rec.receivedDate || today() : '',
+    };
+    const entries = entriesOfRecord('salary', rec, state.transactions);
+    const title = `Salary - ${next.company}`;
+    let transactions = state.transactions;
+    if (status === 'credited' && entries.length) {
+      // The income entry follows the record (the first one; a salary has one entry).
+      const updated = { ...entries[0], amount: net, title, link: { kind: 'salary' as const, id } };
+      syncItemToCloud('transactions', updated);
+      transactions = transactions.map(t => (t.id === updated.id ? updated : t));
+    } else if (status === 'credited') {
+      const entry: Transaction = { id: uid(), date: next.receivedDate, title, amount: net, category: 'Income', type: 'income', paymentMethod: 'NetBanking', link: { kind: 'salary', id } };
+      syncItemToCloud('transactions', entry);
+      transactions = [entry, ...transactions];
+    } else if (entries.length) {
+      // Now pending: the money has not come in, so its entry goes.
+      const gone = new Set(entries.map(t => t.id));
+      gone.forEach(txId => markIdDeleted('transactions', txId));
+      transactions = transactions.filter(t => !gone.has(t.id));
+    }
+    patch(current => ({
+      salary: current.salary.map(r => (r.id === id ? next : r)),
+      transactions: transactions === state.transactions ? current.transactions : transactions,
+    }));
+    setForm(current => ({ ...current, salCompany: '', salMonth: '', salGross: '', salDeduct: '', salNet: '', salStatus: '' }));
+    showToast({ title: 'Salary updated', message: `${next.company} · ${money(net, state.currency)}${status === 'credited' ? '' : ' (pending)'}`, type: 'success' });
+    return true;
+  }
+
   /** Saves a salary record; a credited one also makes its income entry, linked to it. */
   function addSalaryRecord(input: Omit<SalaryRecord, 'id' | 'receivedDate'>) {
     const net = input.netAmount;
@@ -3386,6 +3436,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     addSalary,
     creditSalary,
     removeSalary,
+    updateSalary,
     addDebt,
     settleDebt,
     updateDebt,

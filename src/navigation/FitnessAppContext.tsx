@@ -67,6 +67,8 @@ interface FitnessContextType {
   finishActiveWorkout: () => Promise<WorkoutSession | null>;
   cancelActiveWorkout: () => void;
   logWeight: (weightKg: number, notes?: string) => Promise<void>;
+  updateWeight: (id: string, weightKg: number, notes?: string) => Promise<void>;
+  deleteWeight: (id: string) => Promise<void>;
   logMeasurement: (data: Omit<BodyMeasurement, 'id' | 'date'>) => Promise<void>;
   /** Adds water to today, or to `date` (YYYY-MM-DD) for an earlier day. A negative amount removes. */
   logWater: (amountMl: number, date?: string) => Promise<void>;
@@ -791,6 +793,36 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
     });
   };
 
+  /** Current weight follows the latest weigh-in, so editing or deleting it updates the profile too. */
+  const saveWeights = (next: WeightEntry[]) => {
+    persist('WEIGHTS', next);
+    const latest = [...next].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).pop();
+    if (latest) {
+      setProfile((prev) => {
+        if (prev.currentWeightKg === latest.weightKg) return prev;
+        const p = { ...prev, currentWeightKg: latest.weightKg };
+        persist('PROFILE', p);
+        return p;
+      });
+    }
+  };
+
+  const updateWeight = async (id: string, weightKg: number, notes?: string) => {
+    setWeightHistory((prev) => {
+      const next = prev.map((e) => (e.id === id ? { ...e, weightKg, notes: notes ?? e.notes } : e));
+      saveWeights(next);
+      return next;
+    });
+  };
+
+  const deleteWeight = async (id: string) => {
+    setWeightHistory((prev) => {
+      const next = prev.filter((e) => e.id !== id);
+      saveWeights(next);
+      return next;
+    });
+  };
+
   const logMeasurement = async (data: Omit<BodyMeasurement, 'id' | 'date'>) => {
     const newM: BodyMeasurement = {
       id: `m_${Date.now()}`,
@@ -989,6 +1021,8 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
     finishActiveWorkout,
     cancelActiveWorkout,
     logWeight,
+    updateWeight,
+    deleteWeight,
     logMeasurement,
     logWater,
     logMeal,

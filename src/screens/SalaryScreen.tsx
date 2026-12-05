@@ -31,6 +31,7 @@ export const SalaryScreen = React.memo(function SalaryScreen({
   addSalary,
   creditSalary,
   removeSalary,
+  updateSalary,
   addFromLine,
 }: {
   state: HisabState;
@@ -41,6 +42,7 @@ export const SalaryScreen = React.memo(function SalaryScreen({
   addSalary: () => boolean;
   creditSalary: (record: SalaryRecord) => void;
   removeSalary: (id: string) => void;
+  updateSalary?: (id: string) => boolean;
   /** "Add with AI": one typed line; resolves to an error to show, or null when saved. */
   addFromLine?: (text: string) => Promise<string | null>;
 }) {
@@ -100,8 +102,36 @@ export const SalaryScreen = React.memo(function SalaryScreen({
     });
   }, [state.salary, activeTab, searchQuery]);
 
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  const openEdit = (record: SalaryRecord) => {
+    setEditingId(record.id);
+    setForm({
+      ...form,
+      salCompany: record.company || '',
+      salMonth: record.monthYear || '',
+      salGross: record.grossAmount ? String(record.grossAmount) : '',
+      salDeduct: record.deductions ? String(record.deductions) : '',
+      salNet: String(record.netAmount || ''),
+      salStatus: record.status,
+    });
+    setAddModalVisible(true);
+  };
+
+  const closeModal = () => {
+    setAddModalVisible(false);
+    if (editingId) {
+      setEditingId(null);
+      setForm({ ...form, salCompany: '', salMonth: '', salGross: '', salDeduct: '', salNet: '', salStatus: '' });
+    }
+  };
+
   const submitSalary = () => {
-    if (addSalary()) setAddModalVisible(false);
+    const ok = editingId && updateSalary ? updateSalary(editingId) : addSalary();
+    if (ok) {
+      setAddModalVisible(false);
+      setEditingId(null);
+    }
   };
 
   return (
@@ -354,6 +384,7 @@ export const SalaryScreen = React.memo(function SalaryScreen({
                   currency={state.currency}
                   onCredit={() => creditSalary(record)}
                   onDelete={() => removeSalary(record.id)}
+                  onEdit={updateSalary ? () => openEdit(record) : undefined}
                 />
               ))
             ) : (
@@ -379,8 +410,9 @@ export const SalaryScreen = React.memo(function SalaryScreen({
         setForm={setForm}
         numeric={numeric}
         currency={state.currency}
-        onClose={() => setAddModalVisible(false)}
+        onClose={closeModal}
         onSubmit={submitSalary}
+        editing={!!editingId}
       />
     </View>
   );
@@ -391,11 +423,13 @@ function SalaryItemCard({
   currency,
   onCredit,
   onDelete,
+  onEdit,
 }: {
   record: SalaryRecord;
   currency: string;
   onCredit: () => void;
   onDelete: () => void;
+  onEdit?: () => void;
 }) {
   const theme = useAppTheme();
   const isCredited = record.status === 'credited';
@@ -492,6 +526,17 @@ function SalaryItemCard({
           </View>
         )}
 
+        {onEdit ? (
+          <TouchableOpacity
+            activeOpacity={0.8}
+            accessibilityLabel={`Edit salary record for ${record.company}`}
+            onPress={onEdit}
+            style={[styles.deleteIconBtn, { backgroundColor: theme.surfaceAlt, borderColor: theme.border }]}
+          >
+            <AppIcon name="edit" size={14} color={theme.text} />
+          </TouchableOpacity>
+        ) : null}
+
         <TouchableOpacity
           activeOpacity={0.8}
           accessibilityLabel={`Delete salary record for ${record.company}`}
@@ -514,7 +559,9 @@ function AddSalaryModal({
   currency,
   onClose,
   onSubmit,
+  editing = false,
 }: {
+  editing?: boolean;
   visible: boolean;
   currentMonth: string;
   form: any;
@@ -543,7 +590,7 @@ function AddSalaryModal({
           <View style={[styles.modalHandle, { backgroundColor: theme.border }]} />
           <View style={styles.modalHead}>
             <View style={styles.modalTitleBlock}>
-              <Text style={[styles.modalTitle, { color: theme.text }]}>Add Income Record</Text>
+              <Text style={[styles.modalTitle, { color: theme.text }]}>{editing ? 'Edit Income Record' : 'Add Income Record'}</Text>
               <Text style={[styles.modalSub, { color: theme.muted }]}>Record salary, bonus, or freelance payout</Text>
             </View>
             <TouchableOpacity
@@ -616,7 +663,7 @@ function AddSalaryModal({
             />
 
             <View style={{ marginTop: 12 }}>
-              <Button label="Save Income" icon="plus" disabled={!canSubmit} onPress={onSubmit} />
+              <Button label={editing ? 'Save Changes' : 'Save Income'} icon={editing ? 'check' : 'plus'} disabled={!canSubmit} onPress={onSubmit} />
             </View>
           </ScrollView>
         </View>

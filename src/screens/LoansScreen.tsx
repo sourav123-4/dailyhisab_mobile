@@ -97,6 +97,22 @@ export const LoansScreen = React.memo(function LoansScreen({
     setAddModalVisible(true);
   };
 
+  const openEditModal = (loan: Loan) => {
+    setEditingLoanId(loan.id);
+    setLoanForm({
+      name: loan.name || '',
+      lender: loan.lender || '',
+      principal: String(loan.totalPrincipal || ''),
+      remaining: String(loan.remainingAmount || ''),
+      monthlyEmi: String(loan.monthlyEmi || ''),
+      interestRate: loan.interestRate ? String(loan.interestRate) : '',
+      emiDay: String(loan.emiDay || 5),
+      tenureMonths: loan.tenureMonths ? String(loan.tenureMonths) : '',
+      credit: false,
+    });
+    setAddModalVisible(true);
+  };
+
   const handleSaveLoan = () => {
     if (!loanForm.name.trim()) {
       Alert.alert('Loan Name Required', 'Please enter a name for the loan or EMI.');
@@ -733,7 +749,24 @@ export const LoansScreen = React.memo(function LoansScreen({
 
                     <View style={styles.loanMicroActionsRow}>
                       <TouchableOpacity
+                        onPress={() => openEditModal(loan)}
+                        style={[
+                          styles.iconOnlyActionBtn,
+                          {
+                            backgroundColor: theme.surfaceAlt,
+                            borderColor: theme.borderSoft || theme.border,
+                          },
+                        ]}
+                        activeOpacity={0.7}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Edit ${loan.name}`}
+                      >
+                        <AppIcon name="edit" size={11} color={theme.text} />
+                      </TouchableOpacity>
+                      <TouchableOpacity
                         onPress={() => handleDeleteLoan(loan)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Delete ${loan.name}`}
                         style={[
                           styles.iconOnlyActionBtn,
                           {
@@ -889,7 +922,7 @@ export const LoansScreen = React.memo(function LoansScreen({
 
               <View style={styles.modalHeader}>
                 <View>
-                  <Text style={[styles.modalTitle, { color: theme.text }]}>Add New Loan / EMI</Text>
+                  <Text style={[styles.modalTitle, { color: theme.text }]}>{editingLoanId ? 'Edit Loan / EMI' : 'Add New Loan / EMI'}</Text>
                   <Text style={[styles.modalSub, { color: theme.subtle }]}>
                     Track loan repayment, principal balance and monthly EMI
                   </Text>
