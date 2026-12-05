@@ -18,6 +18,19 @@ export type Transaction = {
   linkedCreditCardId?: string;
   /** For a credit card bill payment (type 'transfer'): the card it pays. */
   cardPaymentFor?: string;
+  /** The record this entry belongs to (an udhar, loan, investment, salary or goal), kept in step with it. */
+  link?: TxLink;
+};
+
+/**
+ * What an entry was made for. `sub` is the repayment id for 'debtPayment'; `principal` is the part
+ * of an EMI that reduced the loan, given back to the loan if the entry is deleted.
+ */
+export type TxLink = {
+  kind: 'debt' | 'debtPayment' | 'loan' | 'loanEmi' | 'investment' | 'salary' | 'goal';
+  id: string;
+  sub?: string;
+  principal?: number;
 };
 
 export type Loan = {

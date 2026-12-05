@@ -129,6 +129,7 @@ function renderHisabTabScreen(app: HisabAppContextType, tab: Tab, openHisabTab: 
           addLoan={app.addLoan}
           payEmi={app.payEmi}
           removeLoan={app.removeLoan}
+          addFromLine={text => app.addFromLine('loan', text)}
           getCardDues={app.getCardDues}
           recordCardPayment={app.recordCardPayment}
         />
@@ -144,6 +145,7 @@ function renderHisabTabScreen(app: HisabAppContextType, tab: Tab, openHisabTab: 
           addInvestment={app.addInvestment}
           paySip={app.paySip}
           removeInvestment={app.removeInvestment}
+          addFromLine={text => app.addFromLine('investment', text)}
         />
       );
     case 'salary':
@@ -157,6 +159,7 @@ function renderHisabTabScreen(app: HisabAppContextType, tab: Tab, openHisabTab: 
           addSalary={app.addSalary}
           creditSalary={app.creditSalary}
           removeSalary={app.removeSalary}
+          addFromLine={text => app.addFromLine('salary', text)}
         />
       );
     case 'debts':
@@ -170,6 +173,7 @@ function renderHisabTabScreen(app: HisabAppContextType, tab: Tab, openHisabTab: 
           updateDebt={app.updateDebt}
           removeDebtPayment={app.removeDebtPayment}
           removeDebt={app.removeDebt}
+          addFromLine={text => app.addFromLine('debt', text)}
         />
       );
     case 'planner':

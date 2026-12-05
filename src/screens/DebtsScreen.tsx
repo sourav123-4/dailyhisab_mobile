@@ -18,6 +18,7 @@ import { DatePickerField } from '../components/DatePickerField';
 import { DebtPayment, DebtRecord, HisabState } from '../types';
 import { formatRecordDate, localDateISO } from '../utils/date';
 import { useAppTheme } from '../theme/appTheme';
+import { AiQuickLine } from '../components/AiQuickLine';
 import { AppIcon } from '../components/AppIcon';
 import { useHisabAction } from '../navigation/HisabAppContext';
 import { useSheetBottomPadding } from '../components/useSheetBottomPadding';
@@ -31,6 +32,7 @@ export const DebtsScreen = React.memo(function DebtsScreen({
   updateDebt,
   removeDebtPayment,
   removeDebt,
+  addFromLine,
 }: {
   state: HisabState;
   form: any;
@@ -46,6 +48,8 @@ export const DebtsScreen = React.memo(function DebtsScreen({
   updateDebt: (id: string, changes: { personName?: string; amount?: number | string; type?: 'lent' | 'borrowed'; dueDate?: string; notes?: string }) => void;
   removeDebtPayment: (debtId: string, paymentId: string) => void;
   removeDebt: (id: string) => void;
+  /** "Add with AI": one typed line; resolves to an error to show, or null when saved. */
+  addFromLine?: (text: string) => Promise<string | null>;
 }) {
   const theme = useAppTheme();
   const sheetBottomPadding = useSheetBottomPadding();
@@ -216,23 +220,19 @@ export const DebtsScreen = React.memo(function DebtsScreen({
     );
   };
 
-  const handleDeleteDebtAction = (debt: DebtRecord) => {
-    Alert.alert(
-      'Delete Record',
-      `Delete record for "${debt.personName}"?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => removeDebt(debt.id),
-        },
-      ]
-    );
-  };
+  // The app asks before deleting, including whether to remove the udhar's entries in Daily Hisab.
+  const handleDeleteDebtAction = (debt: DebtRecord) => removeDebt(debt.id);
 
   return (
     <View style={styles.container}>
+      {addFromLine ? (
+        <AiQuickLine
+          placeholder="e.g. lent 2000 to Rahul"
+          examples={['lent 2000 to Rahul', 'Amit se 1000 udhar liya', 'Rahul returned 500', 'borrowed 5000 from Dada 2%']}
+          onSubmit={addFromLine}
+        />
+      ) : null}
+
       {/* 1. UDHAR & DEBTS HERO OVERVIEW CARD */}
       <View style={[styles.heroCard, { backgroundColor: theme.hero, borderColor: theme.heroBorder, shadowColor: theme.hero }]}>
         {/* Top Tag Row */}

@@ -18,6 +18,7 @@ import { Button, Field, money } from '../components/UI';
 import { CreditCard, HisabPatch, HisabState, Loan } from '../types';
 import { minimumDue } from '../utils/cardDues';
 import { useAppTheme } from '../theme/appTheme';
+import { AiQuickLine } from '../components/AiQuickLine';
 import { AppIcon } from '../components/AppIcon';
 import { useHisabAction } from '../navigation/HisabAppContext';
 import { isLoanActive } from '../utils/loans';
@@ -35,6 +36,7 @@ export const LoansScreen = React.memo(function LoansScreen({
   removeLoan,
   getCardDues = () => 0,
   recordCardPayment,
+  addFromLine,
 }: {
   state: HisabState;
   form: any;
@@ -45,6 +47,8 @@ export const LoansScreen = React.memo(function LoansScreen({
   removeLoan: (id: string) => void;
   getCardDues?: (cardId: string) => number;
   recordCardPayment?: (card: CreditCard, amount?: number) => void;
+  /** "Add with AI": one typed line; resolves to an error to show, or null when saved. */
+  addFromLine?: (text: string) => Promise<string | null>;
 }) {
   const theme = useAppTheme();
   const sheetBottomPadding = useSheetBottomPadding();
@@ -250,20 +254,8 @@ export const LoansScreen = React.memo(function LoansScreen({
     return { bg: '#6d28d9', lightBg: theme.dark ? '#2e1065' : '#ede9fe', color: '#7c3aed', emoji: '📄' };
   };
 
-  const handleDeleteLoan = (loan: Loan) => {
-    Alert.alert(
-      'Delete Loan',
-      `Delete "${loan.name}" (${money(loan.remainingAmount, state.currency)} remaining)?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => removeLoan(loan.id),
-        },
-      ]
-    );
-  };
+  // The app asks before deleting, including whether to remove the loan's entries in Daily Hisab.
+  const handleDeleteLoan = (loan: Loan) => removeLoan(loan.id);
 
   const handlePayEmiAction = (loan: Loan) => {
     payEmi(loan);
@@ -271,6 +263,14 @@ export const LoansScreen = React.memo(function LoansScreen({
 
   return (
     <View style={styles.container}>
+      {addFromLine ? (
+        <AiQuickLine
+          placeholder="e.g. home loan 5 lakh SBI 8.5% 5 years"
+          examples={['home loan 5 lakh SBI 8.5% 5 years', 'personal loan 2 lakh Bajaj EMI 9500 credited to account', 'bike loan 60000 12 months', 'paid SBI loan EMI 12000']}
+          onSubmit={addFromLine}
+        />
+      ) : null}
+
       {/* 1. TOTAL DEBT & EMI HERO CARD */}
       <View style={[styles.heroCard, { backgroundColor: theme.hero, borderColor: theme.heroBorder, shadowColor: theme.hero }]}>
         {/* Top Label & Eye Toggle */}

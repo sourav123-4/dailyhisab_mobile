@@ -60,7 +60,6 @@ import {
   CreditCard,
   DebtPayment,
   DebtRecord,
-  DebtStatus,
   DebtType,
   FinanceInsight,
   Frequency,
@@ -93,6 +92,19 @@ import { resolveCardEntries } from '../utils/cardEntry';
 import { detectEmiPurchase, emiPlanFor } from '../utils/emiEntry';
 import { emiSplit } from '../utils/loanMath';
 import { debtForRepayment, detectDebtAction, loanForEmi } from '../utils/debtEntry';
+import { debtPayments, debtTxTitle, entriesOfRecord, findLegacyDebtTx, recordUpdateForEntry, withDebtTotals, type RecordKind } from '../utils/links';
+import {
+  normalizeDebtLine,
+  normalizeInvestmentLine,
+  normalizeLoanLine,
+  normalizeSalaryLine,
+  parseDebtLine,
+  parseInvestmentLine,
+  parseLoanLine,
+  parseSalaryLine,
+  quickLinePrompt,
+  type QuickLineKind,
+} from '../utils/quickLine';
 import { useTodayISO } from '../hooks/useTodayISO';
 import { readState, writeState } from '../services/stateStore';
 import { parseQuickAction, QuickAction } from '../utils/quickActions';
@@ -256,6 +268,8 @@ export type HisabAppContextType = {
   updateDebt: (id: string, changes: DebtEdit) => void;
   removeDebtPayment: (debtId: string, paymentId: string) => void;
   removeDebt: (id: string) => void;
+  /** One typed line on the Udhar, Loans, Investments or Salary page; resolves to an error to show, or null when saved. */
+  addFromLine: (kind: QuickLineKind, text: string) => Promise<string | null>;
   generateRecurringForMonth: (monthYear?: string) => void;
   addRecurring: (customPayload?: any) => void;
   toggleRecurring: (id: string) => void;
@@ -357,28 +371,6 @@ const numeric = (value: string | number | undefined) => parseAmount(value);
 
 export type DebtEdit = { personName?: string; amount?: number | string; type?: DebtType; dueDate?: string; notes?: string; interestRate?: number };
 
-const debtTxTitle = (debt: Pick<DebtRecord, 'type' | 'personName'>) =>
-  `${debt.type === 'lent' ? 'Lent to' : 'Borrowed from'} ${debt.personName}`;
-
-/**
- * Repayments of a record. Records saved before payment history existed only carry a total,
- * which is shown as one payment so the numbers still add up.
- */
-const debtPayments = (debt: DebtRecord): DebtPayment[] => {
-  if (debt.payments) return debt.payments;
-  return debt.settledAmount > 0 ? [{ id: `${debt.id}_legacy`, date: debt.date, amount: debt.settledAmount }] : [];
-};
-
-const withDebtTotals = (debt: DebtRecord): DebtRecord => {
-  const payments = debtPayments(debt);
-  const settledAmount = Math.min(debt.amount, sumBy(payments, p => p.amount));
-  const status: DebtStatus = settledAmount >= debt.amount ? 'settled' : settledAmount > 0 ? 'partially_paid' : 'pending';
-  return { ...debt, payments, settledAmount, status };
-};
-
-/** The ledger entry addDebt created before records stored its id. */
-const findLegacyDebtTx = (debt: DebtRecord, transactions: Transaction[]) =>
-  transactions.find(tx => tx.title === debtTxTitle(debt) && Number(tx.amount) === Number(debt.amount) && tx.date === debt.date);
 const clampDay = (value: number) => Math.min(31, Math.max(1, Math.round(value || 1)));
 const money = formatMoney;
 const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
@@ -1461,16 +1453,22 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
 
   function removeTransaction(id: string) {
     if (!id) return;
-    markIdDeleted('transactions', id);
+    const tx = state.transactions.find(t => t.id === id);
+    // An entry made for an udhar, loan, investment, salary or goal updates that record too.
+    const linked = tx ? recordUpdateForEntry(state, tx, null, n => money(n, state.currency)) : null;
+    const gone = new Set([id, ...(linked?.removeTxIds || [])]);
+    gone.forEach(txId => markIdDeleted('transactions', txId));
+    linked?.deleted.forEach(d => markIdDeleted(d.collection, d.id));
     setState(current => ({
       ...current,
-      transactions: current.transactions.filter(tx => tx.id !== id),
+      ...(linked?.patch || {}),
+      transactions: current.transactions.filter(t => !gone.has(t.id)),
     }));
     showToast({
       title: 'Deleted',
-      message: 'Hisab entry removed',
+      message: linked?.message ? `Hisab entry removed. ${linked.message}` : 'Hisab entry removed',
       type: 'danger',
-      duration: 1500,
+      duration: linked?.message ? 2800 : 1500,
     });
   }
 
@@ -1505,16 +1503,19 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
     return entries.map(tx => (detectInvestmentKind(tx.title) ? { ...tx, type: 'investment' as TxType, category: 'Investment' } : tx));
   }
 
-  function recordHoldings(entries: Transaction[]) {
-    const investing = entries.filter(tx => tx.type === 'investment');
+  /** Investment entries add to (or create) their holding, and are linked to it. `extras` go on holdings created here (rate, tenure). */
+  function recordHoldings(entries: Transaction[], extras: Partial<Investment> = {}) {
+    const investing = entries.filter(tx => tx.type === 'investment' && !tx.link);
     if (!investing.length) return;
     const notes: string[] = [];
     patch(current => {
       let investments = current.investments;
+      const links = new Map<string, string>();
       for (const tx of investing) {
         const change = holdingChangeForEntry(tx, investments);
         if (!change) continue;
         if ('addToId' in change) {
+          links.set(tx.id, change.addToId);
           const month = (tx.date || today()).slice(0, 7);
           investments = investments.map(i => (i.id === change.addToId
             ? { ...i, totalInvested: (i.totalInvested || 0) + change.amount, currentValue: (i.currentValue || 0) + change.amount, lastPaidMonth: month }
@@ -1522,11 +1523,16 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
           const name = investments.find(i => i.id === change.addToId)?.name;
           if (name) notes.push(`added to ${name}`);
         } else {
-          investments = [{ id: uid(), ...change.create }, ...investments];
+          const id = uid();
+          investments = [{ id, ...change.create, ...extras }, ...investments];
+          links.set(tx.id, id);
           notes.push(`${change.create.name} added to Investments`);
         }
       }
-      return { investments };
+      return {
+        investments,
+        transactions: current.transactions.map(t => (links.has(t.id) ? { ...t, link: { kind: 'investment' as const, id: links.get(t.id)! } } : t)),
+      };
     });
     // patch runs the updater synchronously with React's batching, so the notes are known next tick
     setTimeout(() => {
@@ -1543,7 +1549,7 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
       return;
     }
     setQuickText('');
-    const { entries: finalEntries, ask } = applyCardEntries(applyEmiPurchases(applyDebtActions(asInvestmentEntries(entries))));
+    const { entries: finalEntries, ask } = applyCardEntries(applySalaryEntries(applyEmiPurchases(applyDebtActions(asInvestmentEntries(entries)))));
     if (!finalEntries.length) return;
     addTransactions(finalEntries, `${finalEntries.length} hisab ${finalEntries.length > 1 ? 'entries' : 'entry'} saved`);
     recordHoldings(finalEntries);
@@ -1585,6 +1591,17 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
     const savedTx = carded.entries[0] || nextTx;
     if (carded.ask.length) setTimeout(() => askWhichCard(carded.ask), 400);
     if (editId) {
+      const before = state.transactions.find(t => t.id === editId);
+      const linked = before && Number(before.amount) !== amount ? recordUpdateForEntry(state, before, amount, n => money(n, state.currency)) : null;
+      if (linked?.error) {
+        Alert.alert('Cannot change the amount', linked.error);
+        return false;
+      }
+      if (linked) {
+        if (linked.link) savedTx.link = linked.link;
+        patch(linked.patch);
+      }
+      if (before?.link && !savedTx.link) savedTx.link = before.link;
       syncItemToCloud('transactions', savedTx);
       setState(current => ({
         ...current,
@@ -1807,7 +1824,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
 
   const confirmVoiceEntries = useCallback((entries: Transaction[]) => {
     if (!entries || entries.length === 0) return;
-    const { entries: finalEntries, ask } = applyCardEntries(applyEmiPurchases(applyDebtActions(asInvestmentEntries(entries))));
+    const { entries: finalEntries, ask } = applyCardEntries(applySalaryEntries(applyEmiPurchases(applyDebtActions(asInvestmentEntries(entries)))));
     if (finalEntries.length) {
       const total = sumBy(finalEntries, tx => tx.amount);
       addTransactions(finalEntries, `Added ${finalEntries.length} ${finalEntries.length === 1 ? 'entry' : 'entries'} (${money(total, state.currency)})`);
@@ -1896,6 +1913,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
             category: 'Others',
             type: txType,
             paymentMethod: 'Cash',
+            link: { kind: 'debt', id: debt.id },
           },
           ...current.transactions,
         ],
@@ -1932,6 +1950,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
           type: txType,
           paymentMethod: 'UPI',
           notes: payment.note,
+          link: { kind: 'debtPayment', id: debt.id, sub: payment.id },
         },
         ...current.transactions,
       ],
@@ -2002,19 +2021,53 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     showToast({ title: 'Payment removed', message: `${money(payment.amount, state.currency)} removed from ${debt.personName}`, type: 'danger', duration: 1800 });
   }
 
+  /**
+   * Deleting a record that made entries in Daily Hisab asks whether to remove them too: remove them
+   * when the record was a mistake (the balance is put back), keep them when the money really moved.
+   */
+  function confirmRecordRemoval(kind: RecordKind, collection: 'debts' | 'loans' | 'investments' | 'salary', record: { id: string }, label: string) {
+    const entries = entriesOfRecord(kind, record, state.transactions);
+    const remove = (withEntries: boolean) => {
+      markIdDeleted(collection, record.id);
+      const gone = new Set(withEntries ? entries.map(t => t.id) : []);
+      gone.forEach(id => markIdDeleted('transactions', id));
+      setState(current => ({
+        ...current,
+        [collection]: (current[collection] as { id: string }[]).filter(r => r.id !== record.id),
+        transactions: gone.size ? current.transactions.filter(t => !gone.has(t.id)) : current.transactions,
+      }));
+      showToast({
+        title: 'Deleted',
+        message: gone.size ? `${label} and its ${gone.size} ${gone.size === 1 ? 'entry' : 'entries'} removed` : `${label} removed`,
+        type: 'danger',
+        duration: 1800,
+      });
+    };
+    if (!entries.length) {
+      Alert.alert(`Delete ${label}?`, 'This cannot be undone.', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: () => remove(false) },
+      ]);
+      return;
+    }
+    const effect = netOf(summariseLedger(entries, cardsSince).allTime);
+    const balance = effect > 0
+      ? `your balance goes down by ${money(effect, state.currency)}`
+      : effect < 0 ? `your balance goes up by ${money(-effect, state.currency)}` : 'your balance stays the same';
+    Alert.alert(
+      `Delete ${label}?`,
+      `It has ${entries.length} ${entries.length === 1 ? 'entry' : 'entries'} in Daily Hisab. If it was added by mistake, remove them too (${balance}). If the money really moved, keep them.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Keep entries', onPress: () => remove(false) },
+        { text: 'Remove entries', style: 'destructive', onPress: () => remove(true) },
+      ],
+    );
+  }
+
   function removeDebt(id: string) {
-    if (!id) return;
-    markIdDeleted('debts', id);
-    setState(current => ({
-      ...current,
-      debts: current.debts.filter(debt => debt.id !== id),
-    }));
-    showToast({
-      title: 'Deleted',
-      message: 'Udhar record removed',
-      type: 'danger',
-      duration: 1500,
-    });
+    const debt = state.debts.find(d => d.id === id);
+    if (debt) confirmRecordRemoval('debt', 'debts', debt, `udhar with ${debt.personName}`);
   }
 
   /**
@@ -2045,7 +2098,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     if (deduct && monthlySip > 0) inv.lastPaidMonth = today().slice(0, 7);
     const short = inv.category.match(/\((FD|RD)\)/)?.[1] || (inv.type === 'SIP' ? 'SIP' : 'Investment');
     const entry: Transaction | null = deduct
-      ? { id: uid(), date: today(), title: `${short} - ${inv.name}`, amount: totalInvested, category: 'Investment', type: 'investment', paymentMethod: 'NetBanking', notes: 'Paid when the investment was added' }
+      ? { id: uid(), date: today(), title: `${short} - ${inv.name}`, amount: totalInvested, category: 'Investment', type: 'investment', paymentMethod: 'NetBanking', notes: 'Paid when the investment was added', link: { kind: 'investment', id: inv.id } }
       : null;
     if (entry) {
       deletedIdsRef.current.delete(entry.id);
@@ -2069,7 +2122,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     const thisMonth = currentMonth || today().slice(0, 7);
     patch(current => ({
       investments: current.investments.map(item => item.id === inv.id ? { ...item, totalInvested: (item.totalInvested || 0) + amount, currentValue: (item.currentValue || 0) + amount, lastPaidMonth: thisMonth } : item),
-      transactions: [{ id: uid(), date: today(), title: `${inv.category === RD_CATEGORY ? 'RD' : 'SIP'} - ${inv.name}`, amount, category: 'Investment', type: 'investment', paymentMethod: 'Auto-Debit' }, ...current.transactions],
+      transactions: [{ id: uid(), date: today(), title: `${inv.category === RD_CATEGORY ? 'RD' : 'SIP'} - ${inv.name}`, amount, category: 'Investment', type: 'investment', paymentMethod: 'Auto-Debit', link: { kind: 'investment', id: inv.id } }, ...current.transactions],
     }));
     showToast({
       title: inv.category === RD_CATEGORY ? 'RD deposit recorded' : 'SIP Recorded',
@@ -2079,19 +2132,10 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
   }
 
   function removeInvestment(id: string) {
-    if (!id) return;
-    markIdDeleted('investments', id);
-    setState(current => ({
-      ...current,
-      investments: current.investments.filter(inv => inv.id !== id),
-    }));
-    showToast({
-      title: 'Deleted',
-      message: 'Investment removed',
-      type: 'danger',
-      duration: 1500,
-    });
+    const inv = state.investments.find(i => i.id === id);
+    if (inv) confirmRecordRemoval('investment', 'investments', inv, inv.name);
   }
+
 
   /**
    * Adds a loan. With creditToBalance, the loan amount received is recorded today as income (for a
@@ -2116,7 +2160,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
       startDate: customPayload?.startDate || today(),
     };
     const credit = customPayload?.creditToBalance
-      ? { id: uid(), date: today(), title: `Loan received - ${name}`, amount: principal, category: 'Income', type: 'income' as TxType, paymentMethod: 'NetBanking', notes: 'Loan amount paid into my account' }
+      ? { id: uid(), date: today(), title: `Loan received - ${name}`, amount: principal, category: 'Income', type: 'income' as TxType, paymentMethod: 'NetBanking', notes: 'Loan amount paid into my account', link: { kind: 'loan' as const, id: newLoan.id } }
       : null;
     if (credit) {
       deletedIdsRef.current.delete(credit.id);
@@ -2149,7 +2193,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     const { split, remaining, paidOff } = emiEffect(loan, paid);
     patch(current => ({
       loans: current.loans.map(l => l.id === loan.id ? { ...l, remainingAmount: remaining, status: paidOff ? 'Paid Off' : 'Active' } : l),
-      transactions: [{ id: uid(), date: today(), title: `EMI - ${loan.name}`, amount: paid, category: 'EMI', type: 'emi', paymentMethod: 'Auto-Debit', notes: split.interest ? `Interest ${money(split.interest, state.currency)} · principal ${money(split.principal, state.currency)}` : undefined }, ...current.transactions],
+      transactions: [{ id: uid(), date: today(), title: `EMI - ${loan.name}`, amount: paid, category: 'EMI', type: 'emi', paymentMethod: 'Auto-Debit', link: { kind: 'loanEmi', id: loan.id, principal: split.principal }, notes: split.interest ? `Interest ${money(split.interest, state.currency)} · principal ${money(split.principal, state.currency)}` : undefined }, ...current.transactions],
     }));
     showToast({
       title: paidOff ? 'Loan paid off 🎉' : 'EMI Paid',
@@ -2180,6 +2224,45 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
       }), 1800);
     }
     return { entries: res.entries, ask: res.ask };
+  }
+
+  /**
+   * Salary typed or spoken in Quick add ("salary 52000 tcs") is linked to the month's salary record:
+   * it credits the pending one, or adds a credited record, so the Salary page shows it too.
+   */
+  function applySalaryEntries(entries: Transaction[]): Transaction[] {
+    const useNotes = entries.length === 1;
+    const created: SalaryRecord[] = [];
+    const credited = new Map<string, Transaction>();
+    const out = entries.map(tx => {
+      if (tx.type !== 'income' || tx.link) return tx;
+      const line = parseSalaryLine(useNotes ? `${tx.title} ${tx.notes || ''}` : tx.title, today());
+      if (!line) return tx;
+      const month = (tx.date || today()).slice(0, 7);
+      const pending = state.salary.find(r => r.monthYear === month && r.status === 'pending' && !credited.has(r.id));
+      if (pending) {
+        credited.set(pending.id, tx);
+        return { ...tx, link: { kind: 'salary' as const, id: pending.id } };
+      }
+      const record: SalaryRecord = {
+        id: uid(), monthYear: month, company: line.company, grossAmount: line.gross || tx.amount,
+        deductions: line.gross ? Math.max(0, line.gross - tx.amount) : 0, netAmount: tx.amount, receivedDate: tx.date || today(), status: 'credited',
+      };
+      created.push(record);
+      return { ...tx, link: { kind: 'salary' as const, id: record.id } };
+    });
+    if (created.length || credited.size) {
+      patch(current => ({
+        salary: [
+          ...created,
+          ...current.salary.map(r => {
+            const tx = credited.get(r.id);
+            return tx ? { ...r, status: 'credited' as const, receivedDate: tx.date || today(), netAmount: tx.amount } : r;
+          }),
+        ],
+      }));
+    }
+    return out;
   }
 
   /** Adds EMI plans for things bought on EMI: nothing is cut now, each EMI paid later is. */
@@ -2250,16 +2333,25 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     const emis = entries.filter(tx => tx.type === 'emi' && !tx.linkedCreditCardId);
     if (!emis.length) return;
     const notes: string[] = [];
+    const links = new Map<string, Transaction['link']>();
     let loans = state.loans;
     for (const tx of emis) {
       const loan = loanForEmi(tx, loans);
       if (!loan) continue;
       const { split, remaining, paidOff } = emiEffect(loan, tx.amount);
       loans = loans.map(l => (l.id === loan.id ? { ...l, remainingAmount: remaining, status: paidOff ? 'Paid Off' : 'Active' } : l));
+      links.set(tx.id, { kind: 'loanEmi', id: loan.id, principal: split.principal });
       notes.push(`${loan.name}: ${money(split.principal, state.currency)} off the loan, ${money(remaining, state.currency)} left`);
     }
     if (!notes.length) return;
-    patch({ loans });
+    patch(current => ({
+      loans,
+      transactions: current.transactions.map(t => (links.has(t.id) ? { ...t, link: links.get(t.id) } : t)),
+    }));
+    links.forEach((_, txId) => {
+      const t = state.transactions.find(x => x.id === txId) || emis.find(x => x.id === txId);
+      if (t) syncItemToCloud('transactions', { ...t, link: links.get(txId) });
+    });
     setTimeout(() => showToast({ title: 'EMI recorded', message: notes.join(' · '), type: 'success', duration: 3000 }), 1700);
   }
 
@@ -2290,20 +2382,144 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     return rest;
   }
 
-  function removeLoan(id: string) {
-    if (!id) return;
-    markIdDeleted('loans', id);
-    setState(current => ({
-      ...current,
-      loans: current.loans.filter(loan => loan.id !== id),
-    }));
-    showToast({
-      title: 'Deleted',
-      message: 'Loan removed',
-      type: 'danger',
-      duration: 1500,
-    });
+  /** Asks the AI to read one line into JSON; null when it is not available or does not answer. */
+  async function aiJson(prompt: string): Promise<any | null> {
+    const apiKey = (state.groqKey || '').trim();
+    if (!apiKey && !isAiProxyAvailable()) return null;
+    const body = {
+      model: 'openai/gpt-oss-20b',
+      reasoning_effort: 'low',
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.1,
+      max_tokens: 400,
+      response_format: { type: 'json_object' },
+    };
+    const call = async () => {
+      if (apiKey) {
+        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        return res.ok ? res.json() : null;
+      }
+      const proxied = await groqChatViaProxy(body);
+      return proxied.ok ? proxied.data : null;
+    };
+    try {
+      const json = await Promise.race([call(), new Promise<null>(resolve => setTimeout(() => resolve(null), 12000))]);
+      const content = json?.choices?.[0]?.message?.content;
+      return content ? JSON.parse(content) : null;
+    } catch {
+      return null;
+    }
   }
+
+  const LINE_HINTS: Record<QuickLineKind, string> = {
+    debt: 'Try: "lent 2000 to Rahul", "Amit se 1000 udhar liya", "Rahul returned 500".',
+    loan: 'Try: "home loan 5 lakh SBI 8.5% 5 years", "paid SBI loan EMI 12000".',
+    investment: 'Try: "FD 50000 SBI 7% 1 year", "SIP 5000 monthly Axis Bluechip", "old FD 1 lakh HDFC".',
+    salary: 'Try: "salary 52000 TCS", "salary 60000 gross 52000 net November", "salary 45000 pending".',
+  };
+
+  /**
+   * One typed line on a page, read on the phone first and by the AI when that fails, then saved
+   * through the same actions as the page's form, so its money shows in Daily Hisab and the balance.
+   */
+  async function addFromLine(kind: QuickLineKind, text: string): Promise<string | null> {
+    const line = text.trim();
+    if (!line) return LINE_HINTS[kind];
+    const local = kind === 'debt' ? parseDebtLine(line)
+      : kind === 'loan' ? parseLoanLine(line)
+      : kind === 'investment' ? parseInvestmentLine(line)
+      : parseSalaryLine(line, today());
+    let parsed: any = local;
+    if (!parsed) {
+      const json = await aiJson(quickLinePrompt(kind, line, today()));
+      parsed = kind === 'debt' ? normalizeDebtLine(json)
+        : kind === 'loan' ? normalizeLoanLine(json)
+        : kind === 'investment' ? normalizeInvestmentLine(json)
+        : normalizeSalaryLine(json);
+    }
+    if (!parsed) return `Couldn't read that. ${LINE_HINTS[kind]}`;
+
+    if (kind === 'debt') {
+      if (parsed.action === 'lent' || parsed.action === 'borrowed') {
+        addDebt({ personName: parsed.person, type: parsed.action, amount: parsed.amount, interestRate: parsed.interestRate });
+        return null;
+      }
+      const open = debtForRepayment({ action: parsed.action, person: parsed.person }, state.debts);
+      if (!open) return `No open udhar with ${parsed.person} to ${parsed.action === 'got_back' ? 'get back' : 'repay'}.`;
+      settleDebt(open.id, parsed.amount);
+      return null;
+    }
+    if (kind === 'loan') {
+      if (parsed.action === 'emi_paid') {
+        const tx: Transaction = { id: uid(), date: today(), title: `EMI - ${parsed.name}`, amount: parsed.amount, category: 'EMI', type: 'emi', paymentMethod: 'Auto-Debit', notes: `${parsed.lender} ${line}` };
+        if (!loanForEmi(tx, state.loans)) return 'Which loan was this EMI for? Name it as saved here (e.g. "paid SBI loan EMI 12000").';
+        addTransactions([tx], `EMI of ${money(parsed.amount, state.currency)} recorded`);
+        recordEmiPayments([tx]);
+        return null;
+      }
+      addLoan({
+        name: parsed.name,
+        lender: parsed.lender,
+        totalPrincipal: parsed.amount,
+        remainingAmount: parsed.amount,
+        monthlyEmi: parsed.monthlyEmi,
+        interestRate: parsed.interestRate,
+        emiDay: clampDay(Number(today().slice(8, 10))),
+        ...(parsed.tenureMonths ? { tenureMonths: parsed.tenureMonths } : {}),
+        creditToBalance: parsed.credit,
+      });
+      return null;
+    }
+    if (kind === 'investment') {
+      const extras: Partial<Investment> = {
+        ...(parsed.interestRate ? { interestRate: parsed.interestRate } : {}),
+        ...(parsed.tenureMonths ? { tenureMonths: parsed.tenureMonths } : {}),
+      };
+      if (parsed.alreadyOwned) {
+        const k = detectInvestmentKind(parsed.name);
+        addInvestment({
+          name: parsed.name,
+          category: k?.category,
+          type: k?.type,
+          totalInvested: parsed.amount,
+          currentValue: parsed.amount,
+          monthlySip: k?.monthly ? parsed.amount : 0,
+          ...extras,
+          deductNow: false,
+        });
+        return null;
+      }
+      const tx: Transaction = { id: uid(), date: today(), title: parsed.name, amount: parsed.amount, category: 'Investment', type: 'investment', paymentMethod: 'NetBanking', notes: line };
+      addTransactions([tx], `${parsed.name}: ${money(parsed.amount, state.currency)} taken from your balance`);
+      recordHoldings([tx], extras);
+      return null;
+    }
+    const month = parsed.month || currentMonth || today().slice(0, 7);
+    const pending = parsed.status === 'credited' ? state.salary.find(r => r.monthYear === month && r.status === 'pending') : undefined;
+    if (pending) {
+      creditSalary({ ...pending, netAmount: parsed.net });
+      return null;
+    }
+    addSalaryRecord({
+      monthYear: month,
+      company: parsed.company,
+      grossAmount: parsed.gross || parsed.net,
+      deductions: parsed.gross ? Math.max(0, parsed.gross - parsed.net) : 0,
+      netAmount: parsed.net,
+      status: parsed.status,
+    });
+    return null;
+  }
+
+  function removeLoan(id: string) {
+    const loan = state.loans.find(l => l.id === id);
+    if (loan) confirmRecordRemoval('loan', 'loans', loan, loan.name);
+  }
+
 
   function addSalary(): boolean {
     const gross = numeric(form.salGross);
@@ -2313,37 +2529,44 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
       Alert.alert('Salary amount needed', 'Enter the gross salary or the net amount you received.');
       return false;
     }
-    const status = (form.salStatus as 'credited' | 'pending') || 'credited';
-    const record: SalaryRecord = {
-      id: uid(),
+    addSalaryRecord({
       monthYear: form.salMonth || currentMonth,
       company: form.salCompany || 'Company',
       grossAmount: gross,
       deductions,
       netAmount: net,
-      receivedDate: status === 'credited' ? today() : '',
-      status,
-    };
+      status: (form.salStatus as 'credited' | 'pending') || 'credited',
+    });
+    setForm(current => ({ ...current, salCompany: '', salMonth: '', salGross: '', salDeduct: '', salNet: '', salStatus: '' }));
+    return true;
+  }
+
+  /** Saves a salary record; a credited one also makes its income entry, linked to it. */
+  function addSalaryRecord(input: Omit<SalaryRecord, 'id' | 'receivedDate'>) {
+    const net = input.netAmount;
+    const record: SalaryRecord = { ...input, id: uid(), receivedDate: input.status === 'credited' ? today() : '' };
+    const entry: Transaction | null = record.status === 'credited'
+      ? { id: uid(), date: today(), title: `Salary - ${record.company}`, amount: net, category: 'Income', type: 'income', paymentMethod: 'NetBanking', link: { kind: 'salary', id: record.id } }
+      : null;
+    if (entry) syncItemToCloud('transactions', entry);
     patch(current => ({
       salary: [record, ...current.salary],
-      transactions: record.status === 'credited'
-        ? [{ id: uid(), date: today(), title: `Salary - ${record.company}`, amount: net, category: 'Income', type: 'income', paymentMethod: 'NetBanking' }, ...current.transactions]
-        : current.transactions,
+      transactions: entry ? [entry, ...current.transactions] : current.transactions,
     }));
-    setForm(current => ({ ...current, salCompany: '', salMonth: '', salGross: '', salDeduct: '', salNet: '', salStatus: '' }));
     showToast({
-      title: 'Salary Added',
-      message: `${record.company} salary of ${money(net, state.currency)} saved`,
+      title: record.status === 'credited' ? 'Salary Added' : 'Salary saved as pending',
+      message: record.status === 'credited'
+        ? `${record.company} salary of ${money(net, state.currency)} added to your balance`
+        : `${record.company} salary of ${money(net, state.currency)} for ${record.monthYear}. Tap Credit when it arrives.`,
       type: 'success',
     });
-    return true;
   }
 
   function creditSalary(record: SalaryRecord) {
     if (record.status === 'credited') return;
     patch(current => ({
-      salary: current.salary.map(item => item.id === record.id ? { ...item, status: 'credited', receivedDate: today() } : item),
-      transactions: [{ id: uid(), date: today(), title: `Salary - ${record.company}`, amount: record.netAmount, category: 'Income', type: 'income', paymentMethod: 'NetBanking' }, ...current.transactions],
+      salary: current.salary.map(item => item.id === record.id ? { ...item, status: 'credited', receivedDate: today(), netAmount: record.netAmount } : item),
+      transactions: [{ id: uid(), date: today(), title: `Salary - ${record.company}`, amount: record.netAmount, category: 'Income', type: 'income', paymentMethod: 'NetBanking', link: { kind: 'salary', id: record.id } }, ...current.transactions],
     }));
     showToast({
       title: 'Salary Credited',
@@ -2353,19 +2576,10 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
   }
 
   function removeSalary(id: string) {
-    if (!id) return;
-    markIdDeleted('salary', id);
-    setState(current => ({
-      ...current,
-      salary: current.salary.filter(record => record.id !== id),
-    }));
-    showToast({
-      title: 'Deleted',
-      message: 'Salary record removed',
-      type: 'danger',
-      duration: 1500,
-    });
+    const rec = state.salary.find(r => r.id === id);
+    if (rec) confirmRecordRemoval('salary', 'salary', rec, `${rec.company} salary for ${rec.monthYear}`);
   }
+
 
   function addRecurring() {
     const amount = numeric(form.recAmount);
@@ -2533,7 +2747,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     const currentAmount = Math.min(goal.targetAmount, goal.currentAmount + amount);
     patch(current => ({
       savingsGoals: current.savingsGoals.map(g => g.id === goal.id ? { ...g, currentAmount, status: currentAmount >= g.targetAmount ? 'completed' : 'active' } : g),
-      transactions: [{ id: uid(), date: today(), title: `Goal contribution - ${goal.name}`, amount, category: 'Investment', type: 'investment', paymentMethod: 'UPI' }, ...current.transactions],
+      transactions: [{ id: uid(), date: today(), title: `Goal contribution - ${goal.name}`, amount, category: 'Investment', type: 'investment', paymentMethod: 'UPI', link: { kind: 'goal', id: goal.id } }, ...current.transactions],
     }));
     showToast({
       title: 'Contributed',
@@ -3177,6 +3391,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     updateDebt,
     removeDebtPayment,
     removeDebt,
+    addFromLine,
     generateRecurringForMonth,
     addRecurring,
     toggleRecurring,

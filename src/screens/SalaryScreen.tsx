@@ -15,9 +15,9 @@ import { Button, Empty, Field, money, SegmentedRadio } from '../components/UI';
 import { AppIcon } from '../components/AppIcon';
 import { formatMonthLabel, formatRecordDate } from '../utils/date';
 import { useAppTheme } from '../theme/appTheme';
+import { AiQuickLine } from '../components/AiQuickLine';
 import { HisabState, SalaryRecord } from '../types';
 import { useHisabAction } from '../navigation/HisabAppContext';
-import { confirmDelete } from '../utils/confirm';
 import { useSheetBottomPadding } from '../components/useSheetBottomPadding';
 
 type SalarySubTab = 'all' | 'credited' | 'pending' | 'tax';
@@ -31,6 +31,7 @@ export const SalaryScreen = React.memo(function SalaryScreen({
   addSalary,
   creditSalary,
   removeSalary,
+  addFromLine,
 }: {
   state: HisabState;
   currentMonth: string;
@@ -40,6 +41,8 @@ export const SalaryScreen = React.memo(function SalaryScreen({
   addSalary: () => boolean;
   creditSalary: (record: SalaryRecord) => void;
   removeSalary: (id: string) => void;
+  /** "Add with AI": one typed line; resolves to an error to show, or null when saved. */
+  addFromLine?: (text: string) => Promise<string | null>;
 }) {
   const theme = useAppTheme();
   const setActiveModalOpen = useHisabAction('setActiveModalOpen');
@@ -103,6 +106,14 @@ export const SalaryScreen = React.memo(function SalaryScreen({
 
   return (
     <View style={styles.screen}>
+      {addFromLine ? (
+        <AiQuickLine
+          placeholder="e.g. salary 52000 TCS"
+          examples={['salary 52000 TCS', 'salary 60000 gross 52000 net November', 'salary 45000 pending']}
+          onSubmit={addFromLine}
+        />
+      ) : null}
+
       {/* ========================================================================= */}
       {/* 1. HERO CARD */}
       {/* ========================================================================= */}
@@ -342,7 +353,7 @@ export const SalaryScreen = React.memo(function SalaryScreen({
                   record={record}
                   currency={state.currency}
                   onCredit={() => creditSalary(record)}
-                  onDelete={() => confirmDelete(`salary record for ${record.monthYear}`, () => removeSalary(record.id))}
+                  onDelete={() => removeSalary(record.id)}
                 />
               ))
             ) : (

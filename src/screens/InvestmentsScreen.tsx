@@ -17,6 +17,7 @@ import { KeyboardAvoidingView } from '../components/KeyboardAvoidingView';
 import { Button, Field, money } from '../components/UI';
 import { AppIcon } from '../components/AppIcon';
 import { useAppTheme } from '../theme/appTheme';
+import { AiQuickLine } from '../components/AiQuickLine';
 import { HisabPatch, HisabState, Investment } from '../types';
 import { useHisabAction } from '../navigation/HisabAppContext';
 import { formatRecordDate, localDateISO, localMonthISO } from '../utils/date';
@@ -31,6 +32,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
   addInvestment,
   paySip,
   removeInvestment,
+  addFromLine,
 }: {
   state: HisabState;
   currentMonth?: string;
@@ -40,6 +42,8 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
   addInvestment: (payload?: Partial<Investment> & { deductNow?: boolean }) => void;
   paySip: (inv: Investment) => void;
   removeInvestment: (id: string) => void;
+  /** "Add with AI": one typed line; resolves to an error to show, or null when saved. */
+  addFromLine?: (text: string) => Promise<string | null>;
 }) {
   const theme = useAppTheme();
   const sheetBottomPadding = useSheetBottomPadding();
@@ -346,20 +350,8 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
     setAddModalVisible(false);
   };
 
-  const handleDeleteInvestment = (inv: Investment) => {
-    Alert.alert(
-      'Remove Investment',
-      `Are you sure you want to remove "${inv.name}" from your portfolio?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: () => removeInvestment(inv.id),
-        },
-      ]
-    );
-  };
+  // The app asks before deleting, including whether to remove its entries in Daily Hisab.
+  const handleDeleteInvestment = (inv: Investment) => removeInvestment(inv.id);
 
   const handlePaySipAction = (inv: Investment) => {
     paySip(inv);
@@ -367,6 +359,14 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
 
   return (
     <View style={styles.container}>
+      {addFromLine ? (
+        <AiQuickLine
+          placeholder="e.g. FD 50000 SBI 7% 1 year"
+          examples={['FD 50000 SBI 7% 1 year', 'RD 2000 monthly Post Office 2 years', 'SIP 5000 monthly Axis Bluechip', 'old FD 1 lakh HDFC']}
+          onSubmit={addFromLine}
+        />
+      ) : null}
+
       {/* 1. PORTFOLIO WEALTH OVERVIEW HERO CARD */}
       <View style={[styles.heroCard, { backgroundColor: theme.hero, borderColor: theme.heroBorder, shadowColor: theme.hero }]}>
         {/* Top Tag Row */}
