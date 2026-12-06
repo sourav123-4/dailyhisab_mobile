@@ -1,9 +1,9 @@
 import { MealType } from '../types/fitness';
 import { getActiveGeminiApiKey } from './geminiAiService';
 import { geminiGenerateContent, isAiProxyAvailable } from './aiProxy';
-import { GEMINI_FAST_MODELS, GEMINI_SMART_MODELS } from '../config/aiModels';
+import { GEMINI_FAST_MODELS, GEMINI_SMART_MODELS, thinkingConfigFor } from '../config/aiModels';
 import { INDIAN_FOODS, foodById, nutritionFor } from '../data/indianFoods';
-import { MealItem, itemLabel, mealTotals, parseMeal } from '../utils/mealParser';
+import { MealItem, ParsedMeal, itemLabel, mealTotals, parseMeal } from '../utils/mealParser';
 
 export interface FoodAnalysisResult {
   name: string;
@@ -162,16 +162,21 @@ function mealTitleFrom(query: string, items: MealItem[]): string {
  * Bengali ("2 roti, dal ar macher jhol"). Returns null when no known food is in the text, rather
  * than guessing numbers.
  */
+/** Every word was a known food, amount or filler, with no spelling guessed at. */
+const isCompleteReading = (p: ParsedMeal) => p.items.length > 0 && !p.unmatched.length && !p.unknownWords.length && !p.guesses?.length;
+
 export function analyzeFoodFromName(inputQuery: string): FoodAnalysisResult | null {
   const query = inputQuery.trim();
   const parsed = parseMeal(query);
   if (!parsed.items.length) return null;
-  const complete = !parsed.unmatched.length && !parsed.unknownWords.length;
+  const complete = isCompleteReading(parsed);
+  const notes: string[] = [];
+  const missing = [...parsed.unmatched, ...parsed.unknownWords];
+  if (missing.length) notes.push(`Not recognised: ${missing.slice(0, 4).join(', ')}. Check those amounts.`);
+  if (parsed.guesses?.length) notes.push(`Read ${parsed.guesses.slice(0, 3).map(([a, b]) => `"${a}" as "${b}"`).join(', ')}. Change it if that's wrong.`);
   return resultFromItems(mealTitleFrom(query, parsed.items), parsed.items, {
     confidenceScore: complete ? 92 : 70,
-    healthNote: complete
-      ? undefined
-      : `Not recognised: ${[...parsed.unmatched, ...parsed.unknownWords].slice(0, 4).join(', ')}. Check those amounts.`,
+    healthNote: notes.length ? notes.join(' ') : undefined,
   });
 }
 
@@ -276,19 +281,22 @@ export function itemsFromAi(rawItems: unknown): MealItem[] {
   return out;
 }
 
-type AiCall = { model: string; thinking: number; timeoutMs: number };
-// Photos get a short thinking budget on the primary model for portion counting; fallback models
-// answer immediately. Every model in the shared list is kept so a 503/404/timeout on one never
-// blocks working models behind it.
+type AiCall = { model: string; thinking: 'off' | 'low'; timeoutMs: number };
+// Photos get a little thinking on the primary model for counting pieces; fallback models answer
+// straight away. Every model in the shared list is kept so a 503/404/timeout on one never blocks
+// working models behind it, but the whole scan has a time limit so nobody waits minutes.
 const PHOTO_MODELS: AiCall[] = GEMINI_SMART_MODELS.map((model, i) => ({
   model,
-  thinking: i === 0 ? 512 : 0,
-  timeoutMs: i === 0 ? 15000 : 12000,
+  thinking: i === 0 ? 'low' : 'off',
+  timeoutMs: i === 0 ? 18000 : 12000,
 }));
-const TEXT_MODELS: AiCall[] = GEMINI_FAST_MODELS.map(model => ({ model, thinking: 0, timeoutMs: 8000 }));
+const TEXT_MODELS: AiCall[] = GEMINI_FAST_MODELS.map(model => ({ model, thinking: 'off', timeoutMs: 9000 }));
+/** Longest a whole scan may take, across every model tried. */
+const PHOTO_BUDGET_MS = 35000;
+const TEXT_BUDGET_MS = 18000;
 
 /** Why the AI could not answer, for a message the person can act on. */
-export type AiFailure = 'signin' | 'busy' | 'timeout' | 'unavailable';
+export type AiFailure = 'signin' | 'busy' | 'timeout' | 'unavailable' | 'unreadable';
 let lastFailure: AiFailure = 'unavailable';
 const failureFrom = (status: number): AiFailure =>
   // 401 comes from our proxy (sign-in); 403 would be Google refusing the app's key, not the person.
@@ -315,25 +323,35 @@ export function aiFailureMessage(kind: AiFailure = lastFailure): string {
       return 'Too many scans in a minute. Wait a moment and try again.';
     case 'timeout':
       return 'The scan took too long. Check your internet and try again.';
+    case 'unreadable':
+      return "Couldn't make out the food. Try a clearer, closer photo, or type what you ate.";
     default:
       return "The food scanner is not answering right now. Try again in a minute, or type what you ate.";
   }
 }
 
-async function askFoodAi(parts: Record<string, unknown>[], calls: AiCall[], apiKey: string | null) {
-  const request = (model: string, thinking: number, timeoutMs: number, mode: 'schema+think' | 'schema' | 'plain') => {
+async function askFoodAi(parts: Record<string, unknown>[], calls: AiCall[], apiKey: string | null, budgetMs: number) {
+  const deadline = Date.now() + budgetMs;
+  const request = (model: string, thinking: Record<string, unknown> | undefined, timeoutMs: number, mode: 'schema+think' | 'schema' | 'plain') => {
     const generationConfig: Record<string, unknown> = { responseMimeType: 'application/json', temperature: 0.1 };
     if (mode !== 'plain') generationConfig.responseSchema = RESPONSE_SCHEMA;
-    if (mode === 'schema+think') generationConfig.thinkingConfig = { thinkingBudget: thinking };
-    return geminiGenerateContent(model, { contents: [{ parts }], generationConfig }, apiKey || undefined, timeoutMs);
+    if (mode === 'schema+think' && thinking) generationConfig.thinkingConfig = thinking;
+    // Never wait past the scan's time limit.
+    const wait = Math.max(1000, Math.min(timeoutMs, deadline - Date.now()));
+    return geminiGenerateContent(model, { contents: [{ parts }], generationConfig }, apiKey || undefined, wait);
   };
   lastFailure = 'unavailable';
-  for (const { model, thinking, timeoutMs } of calls) {
+  let busy = false;
+  for (const { model, thinking: level, timeoutMs } of calls) {
+    if (deadline - Date.now() < 2500) {
+      if (lastFailure === 'unavailable') lastFailure = 'timeout';
+      break;
+    }
     try {
-      // Only 2.5 models support thinkingBudget: 0; -latest lite models reject thinkingConfig with 400.
-      const useThinking = thinking > 0 || model.startsWith('gemini-2.5-');
-      let response = await request(model, thinking, timeoutMs, useThinking ? 'schema+think' : 'schema');
-      if (!response.ok && response.status === 400 && useThinking) {
+      // A model that does not understand the thinking setting answers 400; ask again without it.
+      const thinking = thinkingConfigFor(model, level);
+      let response = await request(model, thinking, timeoutMs, thinking ? 'schema+think' : 'schema');
+      if (!response.ok && response.status === 400 && thinking) {
         response = await request(model, thinking, timeoutMs, 'schema');
       }
       if (!response.ok && response.status === 400) {
@@ -341,8 +359,10 @@ async function askFoodAi(parts: Record<string, unknown>[], calls: AiCall[], apiK
       }
       if (!response.ok) {
         lastFailure = failureFrom(response.status);
-        // Signed out or rate-limited: other models will not help.
-        if (lastFailure === 'signin' || lastFailure === 'busy') return null;
+        console.warn(`Food AI: ${model} answered ${response.status || 'nothing (timed out)'}`);
+        // Signed out: other models will not help. A limit is often per model, so try the others.
+        if (lastFailure === 'signin') return null;
+        if (lastFailure === 'busy') busy = true;
         continue;
       }
       const partsOut = (response.data?.candidates?.[0]?.content?.parts || []) as { thought?: boolean; text?: string }[];
@@ -354,13 +374,18 @@ async function askFoodAi(parts: Record<string, unknown>[], calls: AiCall[], apiK
       const parsed = extractJson(rawText) as Record<string, any>;
       if (parsed?.isFood === false) throw new NotFoodError(String(parsed.seen || 'something else'));
       const items = itemsFromAi(parsed?.items);
-      if (!items.length) continue;
+      if (!items.length) {
+        lastFailure = 'unreadable';
+        continue;
+      }
       return { parsed, items };
     } catch (err) {
       if (err instanceof NotFoodError) throw err;
+      console.warn(`Food AI: ${model} reply could not be read`);
       // Try the next model.
     }
   }
+  if (busy && lastFailure !== 'unreadable') lastFailure = 'busy';
   return null;
 }
 
@@ -378,7 +403,10 @@ const FOOD_PHOTO_PROMPT =
   '{"isFood": false, "seen": "<what the photo shows, 2-5 words>"}.\n' +
   'If it is food: identify every item, including each bowl of a thali, the rice, breads, curries, fried sides, salad, chutney, ' +
   'sweets and drinks. Know Bengali and North/South Indian dishes by sight (e.g. macher jhol, shorshe ilish, kosha mangsho, ' +
-  'aloo posto, shukto, luchi, cholar dal, mishti doi, rosogolla, chole, rajma, dal makhani, paneer dishes, dosa, idli). ' +
+  'aloo posto, shukto, luchi, cholar dal, mughlai paratha, chole, rajma, dal makhani, paneer dishes, dosa, idli) and Indian ' +
+  'sweets (kalakand, milk cake, sandesh, rosogolla, rajbhog, chomchom, pantua, langcha, rasmalai, kheer kadam, mishti doi, ' +
+  'barfi, kaju katli, peda, ladoo, jalebi, imarti, soan papdi, gulab jamun, malpua, rabri). A box or plate of mixed sweets is ' +
+  'food: name each kind and count the pieces. ' +
   'Count pieces exactly (rotis, luchis, fish or chicken pieces, eggs, sweets). Judge amounts from the plate and bowl sizes: a ' +
   'dinner plate is about 26 cm across, a steel katori holds about 150 ml, a bowl about 250 ml; judge how full each one is.\n' +
   ITEM_RULES + '\n' + RESULT_SHAPE + '\n\nFOOD TABLE (key=name [usual serving]):\n' + FOOD_CATALOGUE;
@@ -398,6 +426,7 @@ export async function analyzeFoodFromImage(imageUri: string, base64Data: string)
     [{ text: FOOD_PHOTO_PROMPT }, { inlineData: { mimeType: 'image/jpeg', data: cleanBase64 } }],
     PHOTO_MODELS,
     apiKey,
+    PHOTO_BUDGET_MS,
   );
   if (!answer) throw new FoodScanUnavailableError(aiFailureMessage());
   const { parsed, items } = answer;
@@ -443,15 +472,18 @@ const FOOD_TEXT_PROMPT =
 export async function analyzeFoodFromText(inputQuery: string): Promise<FoodAnalysisResult> {
   const query = inputQuery.trim().slice(0, 1000);
   const local = parseMeal(query);
-  const complete = local.items.length > 0 && !local.unmatched.length && !local.unknownWords.length;
-  if (complete) return analyzeFoodFromName(query)!;
+  if (isCompleteReading(local)) return analyzeFoodFromName(query)!;
 
   const apiKey = await getActiveGeminiApiKey();
   if (query && (apiKey || isAiProxyAvailable())) {
-    const known = local.items.length
-      ? `\n\nThe app already recognised: ${local.items.map(i => `${i.foodId}: ${i.amount}`).join('; ')}. Keep these unless the text says otherwise, and add what is missing.`
+    // A hint only: the quick reading can be wrong where a word was unknown or guessed at.
+    const guessed = local.guesses?.length
+      ? ` It guessed these spellings, which may be wrong: ${local.guesses.map(([a, b]) => `"${a}" as "${b}"`).join(', ')}.`
       : '';
-    const answer = await askFoodAi([{ text: `${FOOD_TEXT_PROMPT}${known}\n\nThe user typed: ${JSON.stringify(query)}` }], TEXT_MODELS, apiKey);
+    const known = local.items.length
+      ? `\n\nThe app's quick reading: ${local.items.map(i => `${i.foodId}: ${i.amount}`).join('; ')}.${guessed} Use it as a hint: keep what fits the text, replace anything that does not (a dish name it did not know may have been mistaken for another food), and add what is missing.`
+      : '';
+    const answer = await askFoodAi([{ text: `${FOOD_TEXT_PROMPT}${known}\n\nThe user typed: ${JSON.stringify(query)}` }], TEXT_MODELS, apiKey, TEXT_BUDGET_MS);
     if (answer) {
       const { parsed, items } = answer;
       return resultFromItems(String(parsed.name || mealTitleFrom(query, items)), items, {
@@ -462,7 +494,8 @@ export async function analyzeFoodFromText(inputQuery: string): Promise<FoodAnaly
   }
   const partial = analyzeFoodFromName(query);
   if (partial) return partial;
-  if (query && (apiKey || isAiProxyAvailable()) && (lastFailure === 'signin' || lastFailure === 'busy' || lastFailure === 'timeout')) {
+  // The AI was asked but could not answer: say so, rather than blaming the food name.
+  if (query && (apiKey || isAiProxyAvailable()) && lastFailure !== 'unreadable') {
     throw new FoodScanUnavailableError(aiFailureMessage());
   }
   throw new FoodScanUnavailableError(
@@ -497,6 +530,7 @@ export async function refineFoodAnalysis(current: FoodAnalysisResult, correction
       [{ text: `${FOOD_CORRECTION_PROMPT}\n\nEarlier estimate: ${JSON.stringify(estimate)}\n\nThe user's correction: ${JSON.stringify(note)}` }],
       TEXT_MODELS,
       apiKey,
+      TEXT_BUDGET_MS,
     );
     if (answer) {
       const { parsed, items } = answer;

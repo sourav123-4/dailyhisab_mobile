@@ -19,6 +19,8 @@ export interface ParsedMeal {
   unmatched: string[];
   /** Words left over next to a known food that may change it ("fried", a dish name we lack). */
   unknownWords: string[];
+  /** Words the spelling fixer guessed at ("salan" read as "salad"); present only when there were any. */
+  guesses?: [string, string][];
 }
 
 // ---------- Text clean-up ----------
@@ -347,7 +349,10 @@ function describe(food: FoodEntry, qty: QtyHit | undefined, grams: number, size:
  * each food: numbers, units (katori, plate, piece, g, ml) and size words (small, boro).
  */
 export function parseMeal(text: string): ParsedMeal {
-  const clean = correctSpelling(normalizeFoodText(text)).text;
+  const spelled = correctSpelling(normalizeFoodText(text));
+  const clean = spelled.text;
+  // Fixes from the shorthand list ("chikn", "pnr") are certain; near-spellings are only guesses.
+  const guesses = spelled.fixes.filter(([word]) => !(word in SHORTHAND_WORDS));
   const rawItems: (MealItem & { seg: string; explicit: boolean })[] = [];
   const unmatched: string[] = [];
   const unknownWords: string[] = [];
@@ -434,7 +439,7 @@ export function parseMeal(text: string): ParsedMeal {
     .filter(i => !(hasNonWater && i.foodId === 'water') && !inDrink(i))
     .map(({ seg: _seg, explicit: _explicit, ...item }) => item);
 
-  return { items, unmatched, unknownWords };
+  return guesses.length ? { items, unmatched, unknownWords, guesses } : { items, unmatched, unknownWords };
 }
 
 /** Adds up a meal's items. Calories are summed from the items, not recomputed. */
