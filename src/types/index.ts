@@ -65,6 +65,8 @@ export type Investment = {
   interestRate?: number;
   /** FD / RD: tenure in months. */
   tenureMonths?: number;
+  /** Savings box: the amount being saved up for (optional). */
+  targetAmount?: number;
 };
 
 export type SalaryRecord = {

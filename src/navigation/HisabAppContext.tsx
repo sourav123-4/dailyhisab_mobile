@@ -84,7 +84,7 @@ import { loadStateSecrets, splitStateSecrets } from '../services/secureStorage';
 import { onReminderTapped, syncDueReminders } from '../services/dueReminders';
 import { dueRecurringEntries } from '../utils/recurringAuto';
 import { budgetCrossings } from '../utils/budgetAlerts';
-import { detectInvestmentKind, holdingChangeForEntry, RD_CATEGORY } from '../utils/investmentEntry';
+import { detectInvestmentKind, holdingChangeForEntry, isBoxWithdrawal, isSavingsBox, RD_CATEGORY, SAVINGS_BOX_CATEGORY } from '../utils/investmentEntry';
 import { depositInfo } from '../utils/depositMath';
 import { cardDues, startCardTracking } from '../utils/cardDues';
 import { resolveCardEntries } from '../utils/cardEntry';
@@ -261,6 +261,10 @@ export type HisabAppContextType = {
   payEmi: (loan: Loan) => void;
   removeLoan: (loanId: string) => void;
   addInvestment: (customPayload?: Partial<Investment> & { deductNow?: boolean }) => void;
+  /** Savings box: puts money in (cut from the balance). */
+  addToBox: (inv: Investment, amount: number) => void;
+  /** Savings box: takes money out (back into the balance). */
+  takeFromBox: (inv: Investment, amount: number) => void;
   paySip: (inv: Investment) => void;
   removeInvestment: (id: string) => void;
   numeric: (value: string | number | undefined) => number;
@@ -1730,7 +1734,7 @@ export function HisabAppProvider({ children }: { children: ReactNode }) {
       return;
     }
     setQuickText('');
-    const { entries: finalEntries, ask } = applyCardEntries(applySalaryEntries(applyEmiPurchases(applyDebtActions(asInvestmentEntries(entries)))));
+    const { entries: finalEntries, ask } = applyCardEntries(applySalaryEntries(applyEmiPurchases(applyDebtActions(asInvestmentEntries(applyBoxWithdrawals(entries))))));
     if (!finalEntries.length) return;
     addTransactions(finalEntries, `${finalEntries.length} hisab ${finalEntries.length > 1 ? 'entries' : 'entry'} saved`);
     recordHoldings(finalEntries);
@@ -2005,7 +2009,7 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
 
   const confirmVoiceEntries = useCallback((entries: Transaction[]) => {
     if (!entries || entries.length === 0) return;
-    const { entries: finalEntries, ask } = applyCardEntries(applySalaryEntries(applyEmiPurchases(applyDebtActions(asInvestmentEntries(entries)))));
+    const { entries: finalEntries, ask } = applyCardEntries(applySalaryEntries(applyEmiPurchases(applyDebtActions(asInvestmentEntries(applyBoxWithdrawals(entries))))));
     if (finalEntries.length) {
       const total = sumBy(finalEntries, tx => tx.amount);
       addTransactions(finalEntries, `Added ${finalEntries.length} ${finalEntries.length === 1 ? 'entry' : 'entries'} (${money(total, state.currency)})`);
@@ -2274,7 +2278,14 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
       startDate: customPayload?.startDate || today(),
       ...(customPayload?.interestRate ? { interestRate: customPayload.interestRate } : {}),
       ...(customPayload?.tenureMonths ? { tenureMonths: customPayload.tenureMonths } : {}),
+      ...(customPayload?.targetAmount ? { targetAmount: customPayload.targetAmount } : {}),
     };
+    // A savings box holds exactly what was put in: no SIP, no interest, value = money inside.
+    if (isSavingsBox(inv)) {
+      inv.monthlySip = 0;
+      inv.currentValue = inv.totalInvested;
+      inv.type = 'Savings';
+    }
     const deduct = customPayload?.deductNow !== false && totalInvested > 0;
     if (deduct && monthlySip > 0) inv.lastPaidMonth = today().slice(0, 7);
     const short = inv.category.match(/\((FD|RD)\)/)?.[1] || (inv.type === 'SIP' ? 'SIP' : 'Investment');
@@ -2295,6 +2306,63 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
       message: entry ? `${inv.name} added · ${money(totalInvested, state.currency)} taken from your balance` : `${inv.name} added to portfolio`,
       type: 'success',
     });
+  }
+
+  /** Puts money into a savings box: cut from the balance, linked to the box. */
+  function addToBox(inv: Investment, amount: number) {
+    const value = Math.round(numeric(amount) * 100) / 100;
+    if (!(value > 0)) return;
+    const entry: Transaction = { id: uid(), date: today(), title: `Put in ${inv.name}`, amount: value, category: 'Investment', type: 'investment', paymentMethod: 'Cash', link: { kind: 'investment', id: inv.id } };
+    syncItemToCloud('transactions', entry);
+    patch(current => ({
+      investments: current.investments.map(i => (i.id === inv.id ? { ...i, totalInvested: (i.totalInvested || 0) + value, currentValue: (i.currentValue || 0) + value } : i)),
+      transactions: [entry, ...current.transactions],
+    }));
+    const now = (inv.currentValue || 0) + value;
+    showToast({
+      title: 'Saved in the box',
+      message: `${money(value, state.currency)} put in ${inv.name} · now ${money(now, state.currency)}${inv.targetAmount ? ` of ${money(inv.targetAmount, state.currency)}` : ''}`,
+      type: 'success',
+    });
+  }
+
+  /** Takes money out of a savings box: back into the balance, linked to the box. */
+  function takeFromBox(inv: Investment, amount: number) {
+    const inside = inv.currentValue || 0;
+    const value = Math.min(inside, Math.round(numeric(amount) * 100) / 100);
+    if (!(value > 0)) {
+      Alert.alert('Box is empty', `There is nothing in ${inv.name} to take out.`);
+      return;
+    }
+    const entry: Transaction = { id: uid(), date: today(), title: `Taken from ${inv.name}`, amount: value, category: SAVINGS_BOX_CATEGORY, type: 'income', paymentMethod: 'Cash', link: { kind: 'investment', id: inv.id } };
+    syncItemToCloud('transactions', entry);
+    patch(current => ({
+      investments: current.investments.map(i => (i.id === inv.id ? { ...i, totalInvested: Math.max(0, (i.totalInvested || 0) - value), currentValue: Math.max(0, (i.currentValue || 0) - value) } : i)),
+      transactions: [entry, ...current.transactions],
+    }));
+    showToast({ title: 'Taken out', message: `${money(value, state.currency)} back in your balance · ${money(inside - value, state.currency)} left in ${inv.name}`, type: 'success' });
+  }
+
+  /**
+   * Money taken out of a savings box in Quick add / voice ("gullak se 500 nikala", "took 500 from
+   * savings box") goes back into the balance and comes off the box.
+   */
+  function applyBoxWithdrawals(entries: Transaction[]): Transaction[] {
+    const boxes = state.investments.filter(isSavingsBox);
+    if (!boxes.length) return entries;
+    const useNotes = entries.length === 1;
+    const rest: Transaction[] = [];
+    for (const tx of entries) {
+      const text = useNotes ? tx.notes || tx.title : tx.title;
+      if (!isBoxWithdrawal(text)) {
+        rest.push(tx);
+        continue;
+      }
+      const lower = text.toLowerCase();
+      const box = boxes.find(b => b.name.toLowerCase().split(/\s+/).some(w => w.length > 2 && !['box', 'savings', 'saving'].includes(w) && lower.includes(w))) || boxes[0];
+      takeFromBox(box, tx.amount);
+    }
+    return rest;
   }
 
   function paySip(inv: Investment) {
@@ -2656,10 +2724,22 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
       });
       return null;
     }
+    if (kind === 'investment' && isBoxWithdrawal(line)) {
+      // "take 500 from home box": money out of a savings box, back into the balance.
+      const boxes = state.investments.filter(isSavingsBox);
+      if (!boxes.length) return 'No savings box yet. Add one first, e.g. "home savings box 5000".';
+      const lower = line.toLowerCase();
+      const box = boxes.find(b => b.name.toLowerCase().split(/\s+/).some(w => w.length > 2 && !['box', 'savings', 'saving'].includes(w) && lower.includes(w))) || boxes[0];
+      const amount = Number((line.match(/(\d[\d,]*(?:\.\d+)?)/)?.[1] || '0').replace(/,/g, ''));
+      if (!(amount > 0)) return 'How much? e.g. "take 500 from home box".';
+      takeFromBox(box, amount);
+      return null;
+    }
     if (kind === 'investment') {
       const extras: Partial<Investment> = {
         ...(parsed.interestRate ? { interestRate: parsed.interestRate } : {}),
         ...(parsed.tenureMonths ? { tenureMonths: parsed.tenureMonths } : {}),
+        ...(parsed.targetAmount ? { targetAmount: parsed.targetAmount } : {}),
       };
       if (parsed.alreadyOwned) {
         const k = detectInvestmentKind(parsed.name);
@@ -3624,6 +3704,8 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
     payEmi,
     removeLoan,
     addInvestment,
+    addToBox,
+    takeFromBox,
     paySip,
     removeInvestment,
     numeric,

@@ -1,6 +1,7 @@
 import { Deferred } from '../components/Deferred';
 import { depositInfo } from '../utils/depositMath';
-import { FD_CATEGORY, PPF_CATEGORY, RD_CATEGORY } from '../utils/investmentEntry';
+import { FD_CATEGORY, isSavingsBox, PPF_CATEGORY, RD_CATEGORY, SAVINGS_BOX_CATEGORY } from '../utils/investmentEntry';
+import { AmountPromptModal } from '../components/AmountPromptModal';
 import React, { useMemo, useState } from 'react';
 import {
   Alert,
@@ -33,6 +34,8 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
   addInvestment,
   paySip,
   removeInvestment,
+  addToBox,
+  takeFromBox,
   addFromLine,
 }: {
   state: HisabState;
@@ -43,6 +46,8 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
   addInvestment: (payload?: Partial<Investment> & { deductNow?: boolean }) => void;
   paySip: (inv: Investment) => void;
   removeInvestment: (id: string) => void;
+  addToBox?: (inv: Investment, amount: number) => void;
+  takeFromBox?: (inv: Investment, amount: number) => void;
   /** "Add with AI": one typed line; resolves to an error to show, or null when saved. */
   addFromLine?: (text: string) => Promise<string | null>;
 }) {
@@ -59,6 +64,8 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
     };
   }, [addModalVisible, setActiveModalOpen]);
   const [editingInvId, setEditingInvId] = useState<string | null>(null);
+  // Savings box: the box and what to do (put money in or take it out).
+  const [boxPrompt, setBoxPrompt] = useState<{ inv: Investment; mode: 'add' | 'take' } | null>(null);
   const [activeSubTab, setActiveSubTab] = useState<'holdings' | 'sips' | 'allocation' | 'analytics'>('holdings');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPlatformFilter, setSelectedPlatformFilter] = useState<string>('all');
@@ -78,7 +85,9 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
     deductNow: true,
     interestRate: '',
     tenureMonths: '',
+    targetAmount: '',
   });
+  const isBox = invForm.category === SAVINGS_BOX_CATEGORY;
   const isFD = invForm.category === FD_CATEGORY;
   const isRD = invForm.category === RD_CATEGORY;
   // FD / RD / PPF are bank deposits: no broker, and an RD's monthly deposit replaces the SIP.
@@ -88,7 +97,8 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
       category: cat,
       type: cat === RD_CATEGORY ? 'RD' : cat === FD_CATEGORY || cat === PPF_CATEGORY ? 'Lump Sum' : invForm.type === 'RD' || invForm.type === 'Lump Sum' ? 'SIP' : invForm.type,
       platform: [FD_CATEGORY, RD_CATEGORY, PPF_CATEGORY].includes(cat) && ['Groww', 'Zerodha', 'Upstox'].includes(invForm.platform) ? '' : invForm.platform,
-      monthlySip: cat === FD_CATEGORY ? '' : invForm.monthlySip,
+      monthlySip: cat === FD_CATEGORY || cat === SAVINGS_BOX_CATEGORY ? '' : invForm.monthlySip,
+      ...(cat === SAVINGS_BOX_CATEGORY ? { type: 'Savings', platform: 'Home', interestRate: '', tenureMonths: '' } : {}),
     });
 
   // Active list of investments: use state.investments
@@ -274,6 +284,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
       deductNow: true,
       interestRate: '',
       tenureMonths: '',
+      targetAmount: '',
     });
     setAddModalVisible(true);
   };
@@ -293,6 +304,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
       deductNow: false,
       interestRate: inv.interestRate ? String(inv.interestRate) : '',
       tenureMonths: inv.tenureMonths ? String(inv.tenureMonths) : '',
+      targetAmount: inv.targetAmount ? String(inv.targetAmount) : '',
     });
     setAddModalVisible(true);
   };
@@ -309,6 +321,31 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
     // the amount deposited.
     const invVal = parseFloat(invForm.totalInvested) || parseFloat(invForm.currentValue) || (isRD ? sipVal : 0);
     const curVal = parseFloat(invForm.currentValue) || invVal;
+
+    const targetVal = isBox ? parseFloat(invForm.targetAmount) || 0 : 0;
+    if (isBox && editingInvId && patch) {
+      // A box's amount changes only through Add money / Take out (each is an entry); edit name and target.
+      patch(current => ({ investments: current.investments.map(i =>
+        i.id === editingInvId ? { ...i, name: invForm.name.trim(), targetAmount: targetVal || undefined, status: invForm.status || 'active' } : i) }));
+      setAddModalVisible(false);
+      return;
+    }
+    if (isBox && typeof addInvestment === 'function') {
+      addInvestment({
+        name: invForm.name.trim(),
+        platform: 'Home',
+        category: SAVINGS_BOX_CATEGORY,
+        type: 'Savings',
+        status: 'active',
+        currentValue: invVal,
+        totalInvested: invVal,
+        monthlySip: 0,
+        deductNow: invForm.deductNow,
+        ...(targetVal ? { targetAmount: targetVal } : {}),
+      });
+      setAddModalVisible(false);
+      return;
+    }
 
     if (editingInvId && patch) {
       patch(current => ({ investments: current.investments.map(i =>
@@ -360,10 +397,22 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
 
   return (
     <View style={styles.container}>
+      {boxPrompt && addToBox && takeFromBox ? (
+        <AmountPromptModal
+          title={boxPrompt.mode === 'add' ? `Add money to ${boxPrompt.inv.name}` : `Take out of ${boxPrompt.inv.name}`}
+          message={boxPrompt.mode === 'add'
+            ? 'It comes out of your balance and goes into the box.'
+            : `Goes back into your balance. Inside now: ${money(boxPrompt.inv.currentValue || 0, state.currency)}.`}
+          confirmLabel={boxPrompt.mode === 'add' ? 'Add to box' : 'Take out'}
+          max={boxPrompt.mode === 'take' ? boxPrompt.inv.currentValue || 0 : undefined}
+          onConfirm={amount => (boxPrompt.mode === 'add' ? addToBox(boxPrompt.inv, amount) : takeFromBox(boxPrompt.inv, amount))}
+          onClose={() => setBoxPrompt(null)}
+        />
+      ) : null}
       {addFromLine ? (
         <AiQuickLine
           placeholder="e.g. FD 50000 SBI 7% 1 year"
-          examples={['FD 50000 SBI 7% 1 year', 'RD 2000 monthly Post Office 2 years', 'SIP 5000 monthly Axis Bluechip', 'old FD 1 lakh HDFC']}
+          examples={['FD 50000 SBI 7% 1 year', 'home savings box 5000 target 50000', 'RD 2000 monthly Post Office 2 years', 'SIP 5000 monthly Axis Bluechip', 'old FD 1 lakh HDFC']}
           onSubmit={addFromLine}
         />
       ) : null}
@@ -838,11 +887,16 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                       })()}
                     </View>
 
-                    {/* Value & Gain Column */}
+                    {/* Value & Gain Column (a savings box shows what is saved, not returns) */}
                     <View style={styles.assetValueCol}>
                       <Text style={[styles.assetCurrentValText, { color: theme.text }]}>
                         {money(curVal, state.currency)}
                       </Text>
+                      {isSavingsBox(inv) ? (
+                        <Text style={[styles.assetGainText, { color: theme.muted }]}>
+                          {inv.targetAmount ? `of ${money(inv.targetAmount, state.currency)}` : 'saved'}
+                        </Text>
+                      ) : (
                       <Text
                         style={[
                           styles.assetGainText,
@@ -852,8 +906,22 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                         {isPos ? '+' : ''}
                         {money(retAmt, state.currency)} ({isPos ? '+' : ''}{retPct.toFixed(1)}%)
                       </Text>
+                      )}
                     </View>
                   </View>
+
+                  {isSavingsBox(inv) && inv.targetAmount ? (
+                    <View style={{ paddingHorizontal: 2, marginTop: 10, gap: 4 }}>
+                      <View style={{ height: 8, borderRadius: 4, backgroundColor: theme.surfaceAlt, overflow: 'hidden' }}>
+                        <View style={{ height: 8, borderRadius: 4, backgroundColor: curVal >= inv.targetAmount ? theme.success : theme.primary, width: `${Math.min(100, Math.round((curVal / inv.targetAmount) * 100))}%` }} />
+                      </View>
+                      <Text style={{ color: curVal >= inv.targetAmount ? theme.success : theme.muted, fontSize: 12, fontWeight: '700' }}>
+                        {curVal >= inv.targetAmount
+                          ? 'Target reached 🎉'
+                          : `${Math.round((curVal / inv.targetAmount) * 100)}% · ${money(inv.targetAmount - curVal, state.currency)} to go`}
+                      </Text>
+                    </View>
+                  ) : null}
 
                   {/* Bottom Strip: Invested Cost Basis & Action Buttons */}
                   <View
@@ -867,6 +935,27 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                     </Text>
 
                     <View style={styles.assetActionsRow}>
+                      {isSavingsBox(inv) && addToBox && takeFromBox ? (
+                        <>
+                          <TouchableOpacity
+                            onPress={() => setBoxPrompt({ inv, mode: 'add' })}
+                            style={[styles.paySipMiniBtn, { backgroundColor: theme.primary }]}
+                            activeOpacity={0.8}
+                            accessibilityLabel={`Add money to ${inv.name}`}
+                          >
+                            <Text style={styles.paySipMiniBtnText}>+ Add money</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => setBoxPrompt({ inv, mode: 'take' })}
+                            style={[styles.toggleStatusMiniBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                            activeOpacity={0.8}
+                            accessibilityLabel={`Take money out of ${inv.name}`}
+                          >
+                            <Text style={[styles.toggleStatusMiniBtnText, { color: theme.text }]}>Take out</Text>
+                          </TouchableOpacity>
+                        </>
+                      ) : (
+                      <>
                       {/* Mark Done / Reactivate Button */}
                       <TouchableOpacity
                         onPress={() => handleToggleStatus(inv)}
@@ -896,6 +985,8 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                         >
                           <Text style={styles.paySipMiniBtnText}>{inv.category === RD_CATEGORY ? '⚡ Pay RD' : '⚡ Pay SIP'}</Text>
                         </TouchableOpacity>
+                      )}
+                      </>
                       )}
 
                       <TouchableOpacity
@@ -1304,7 +1395,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                 <View style={styles.modalSection}>
                   <Text style={[styles.modalFieldLabel, { color: theme.text }]}>Asset Category</Text>
                   <View style={styles.categoryChipsRow}>
-                    {[FD_CATEGORY, RD_CATEGORY, 'Mutual Fund', 'Equity / Stocks', PPF_CATEGORY, 'Gold / Crypto', 'IPO', 'Derivatives'].map(cat => {
+                    {[FD_CATEGORY, RD_CATEGORY, SAVINGS_BOX_CATEGORY, 'Mutual Fund', 'Equity / Stocks', PPF_CATEGORY, 'Gold / Crypto', 'IPO', 'Derivatives'].map(cat => {
                       const sel = invForm.category === cat;
                       return (
                         <TouchableOpacity
@@ -1341,7 +1432,8 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                   autoFocus
                 />
 
-                {/* Platform Selector Chips */}
+                {/* Platform Selector Chips (a savings box is kept at home) */}
+                {!isBox ? (
                 <View style={styles.modalSection}>
                   <Text style={[styles.modalFieldLabel, { color: theme.text }]}>Broker / Platform</Text>
                   <View style={styles.categoryChipsRow}>
@@ -1372,8 +1464,41 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                     })}
                   </View>
                 </View>
+                ) : null}
+
+                {/* Savings box: money to put in now, and what it is for */}
+                {isBox ? (
+                  <View style={styles.twoColsRow}>
+                    {!editingInvId ? (
+                      <View style={{ flex: 1 }}>
+                        <Field
+                          label="Put in now (₹)"
+                          value={invForm.totalInvested}
+                          onChangeText={v => setInvForm({ ...invForm, totalInvested: v })}
+                          placeholder="e.g. 5000"
+                          keyboardType="decimal-pad"
+                        />
+                      </View>
+                    ) : null}
+                    <View style={{ flex: 1 }}>
+                      <Field
+                        label="Target (₹, optional)"
+                        value={invForm.targetAmount}
+                        onChangeText={v => setInvForm({ ...invForm, targetAmount: v })}
+                        placeholder="e.g. 50000"
+                        keyboardType="decimal-pad"
+                      />
+                    </View>
+                  </View>
+                ) : null}
+                {isBox && editingInvId ? (
+                  <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 17, marginBottom: 8 }}>
+                    To change the money inside, use + Add money or Take out on the box.
+                  </Text>
+                ) : null}
 
                 {/* Current Value and Total Invested (2 Cols) */}
+                {!isBox ? (
                 <View style={styles.twoColsRow}>
                   <View style={{ flex: 1 }}>
                     <Field
@@ -1394,9 +1519,10 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                     />
                   </View>
                 </View>
+                ) : null}
 
                 {/* Monthly SIP / RD deposit (an FD is one deposit, so it has none) */}
-                {!isFD ? (
+                {!isFD && !isBox ? (
                 <Field
                   label={isRD ? 'Monthly RD deposit (₹) *' : 'Monthly SIP Amount (₹) (Optional)'}
                   value={invForm.monthlySip}
@@ -1407,7 +1533,7 @@ export const InvestmentsScreen = React.memo(function InvestmentsScreen({
                 ) : null}
 
                 {/* Quick Presets */}
-                {!isFD ? (
+                {!isFD && !isBox ? (
                 <View style={styles.quickPresetsRow}>
                   {['500', '1000', '2500', '5000'].map(amt => (
                     <TouchableOpacity

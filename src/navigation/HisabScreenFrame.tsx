@@ -148,6 +148,8 @@ function renderHisabTabScreen(app: HisabAppContextType, tab: Tab, openHisabTab: 
           addInvestment={app.addInvestment}
           paySip={app.paySip}
           removeInvestment={app.removeInvestment}
+          addToBox={app.addToBox}
+          takeFromBox={app.takeFromBox}
           addFromLine={text => app.addFromLine('investment', text)}
         />
       );

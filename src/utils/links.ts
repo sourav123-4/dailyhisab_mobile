@@ -87,6 +87,7 @@ export function recordUpdateForEntry(state: HisabState, tx: Transaction, newAmou
   if (!link) return null;
   const old = Number(tx.amount) || 0;
   const delta = newAmount === null ? -old : newAmount - old;
+  const entryDelta = delta;
 
   switch (link.kind) {
     case 'debt': {
@@ -143,6 +144,8 @@ export function recordUpdateForEntry(state: HisabState, tx: Transaction, newAmou
     case 'investment': {
       const inv = state.investments.find(i => i.id === link.id);
       if (!inv) return null;
+      // Money taken out of a savings box is an income entry: deleting it puts the money back in.
+      const delta = tx.type === 'income' ? -entryDelta : entryDelta;
       return {
         ...none(`${inv.name} updated.`),
         patch: {

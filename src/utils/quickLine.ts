@@ -24,6 +24,8 @@ export type InvestmentLine = {
   tenureMonths?: number;
   /** Already bought earlier: added to the portfolio without taking the money from the balance now. */
   alreadyOwned: boolean;
+  /** Savings box: what it is being saved up for. */
+  targetAmount?: number;
 };
 export type SalaryLine = { company: string; net: number; gross?: number; month?: string; status: 'credited' | 'pending' };
 
@@ -118,13 +120,16 @@ export function parseLoanLine(text: string): LoanLine | null {
 export function parseInvestmentLine(text: string): InvestmentLine | null {
   const k = detectInvestmentKind(text);
   if (!k) return null;
-  const nums = numbersIn(text);
+  // "target 50000" / "goal 1 lakh": what a savings box is for, not the amount put in.
+  const targetM = text.match(/\b(?:target|goal|lakshya)\s*(?:of\s*)?(?:₹|rs\.?\s*)?(\d[\d,]*(?:\.\d+)?)\s*(k|lakhs?|lacs?|l)?\b/i);
+  const targetAmount = targetM ? Number(targetM[1].replace(/,/g, '')) * (MULT[(targetM[2] || '').toLowerCase()] || 1) : 0;
+  const nums = numbersIn(targetM ? text.replace(targetM[0], ' ') : text);
   const amount = first(nums, 'plain') ?? first(nums, 'monthly');
   if (!amount) return null;
   const rate = first(nums, 'rate');
   const months = first(nums, 'months');
   const platform = cardBankIn(text) || (text.match(/\b(groww|zerodha|upstox|kuvera|paytm\s*money|coin|post\s*office)\b/i)?.[1] ?? '');
-  const base = holdingName(text.replace(/\b\d+(?:\.\d+)?\s*(%|years?|yrs?|months?|mahine|saal|bochor)/gi, ' ').replace(/\b(old|existing|already|have|purano|purana|pehle|ache)\b/gi, ' '), k.kind);
+  const base = holdingName((targetM ? text.replace(targetM[0], ' ') : text).replace(/\b\d+(?:\.\d+)?\s*(%|years?|yrs?|months?|mahine|saal|bochor)/gi, ' ').replace(/\b(old|existing|already|have|purano|purana|pehle|ache)\b/gi, ' '), k.kind);
   return {
     kind: k.kind,
     name: base || (platform ? `${title(platform)} ${k.kind}` : k.kind),
@@ -132,6 +137,7 @@ export function parseInvestmentLine(text: string): InvestmentLine | null {
     ...(rate ? { interestRate: rate } : {}),
     ...(months ? { tenureMonths: months } : {}),
     alreadyOwned: /\b(old|existing|already|purano|purana|pehle\s*se|ache)\b/i.test(text),
+    ...(targetAmount ? { targetAmount } : {}),
   };
 }
 
@@ -204,7 +210,7 @@ export function normalizeLoanLine(j: any): LoanLine | null {
   return { action: 'new', name, lender, amount, monthlyEmi: emi, interestRate: rate, ...(months ? { tenureMonths: months } : {}), credit: !!j?.creditedToAccount };
 }
 
-const KIND_NAMES: InvestmentKind[] = ['FD', 'RD', 'SIP', 'PPF', 'NPS', 'Gold', 'Stocks', 'Mutual Fund'];
+const KIND_NAMES: InvestmentKind[] = ['FD', 'RD', 'SIP', 'PPF', 'NPS', 'Gold', 'Stocks', 'Mutual Fund', 'Savings box'];
 
 export function normalizeInvestmentLine(j: any): InvestmentLine | null {
   const kind = KIND_NAMES.find(k => k.toLowerCase() === str(j?.kind).toLowerCase());
@@ -215,7 +221,8 @@ export function normalizeInvestmentLine(j: any): InvestmentLine | null {
   if (detectInvestmentKind(name)?.kind !== kind) name = `${name} ${kind}`.trim();
   const rate = num(j?.interestRate);
   const months = Math.round(num(j?.tenureMonths)) || undefined;
-  return { kind, name, amount, ...(rate ? { interestRate: rate } : {}), ...(months ? { tenureMonths: months } : {}), alreadyOwned: !!j?.alreadyOwned };
+  const target = num(j?.targetAmount);
+  return { kind, name, amount, ...(rate ? { interestRate: rate } : {}), ...(months ? { tenureMonths: months } : {}), alreadyOwned: !!j?.alreadyOwned, ...(target ? { targetAmount: target } : {}) };
 }
 
 export function normalizeSalaryLine(j: any): SalaryLine | null {
@@ -231,7 +238,7 @@ export function quickLinePrompt(kind: QuickLineKind, text: string, today: string
   const shapes: Record<QuickLineKind, string> = {
     debt: '{"action": "lent" | "borrowed" | "got_back" | "repaid", "person": string, "amount": number, "interestRate": number (% a year, 0 if none)}. "lent" = I gave money to someone; "borrowed" = I took money from someone; "got_back" = someone returned money to me; "repaid" = I returned money I had borrowed.',
     loan: '{"action": "new" | "emi_paid", "name": string (e.g. "Home Loan", "Bike Loan"), "lender": string (bank or app, "" if none), "amount": number (the loan amount for "new", the EMI paid for "emi_paid"), "monthlyEmi": number (0 if not said), "interestRate": number (% a year, 0 if none), "tenureMonths": number (years × 12, 0 if not said), "creditedToAccount": boolean (true if the loan money came into my bank account)}.',
-    investment: '{"kind": "FD" | "RD" | "SIP" | "PPF" | "NPS" | "Gold" | "Stocks" | "Mutual Fund", "name": string (short, e.g. "SBI FD", "Axis Bluechip SIP"), "amount": number (amount invested now; for RD or SIP the monthly amount), "interestRate": number (% a year, 0 if none), "tenureMonths": number (years × 12, 0 if not said), "alreadyOwned": boolean (true if bought earlier and no money is paid now)}.',
+    investment: '{"kind": "FD" | "RD" | "SIP" | "PPF" | "NPS" | "Gold" | "Stocks" | "Mutual Fund" | "Savings box", "name": string (short, e.g. "SBI FD", "Axis Bluechip SIP", "Home box"), "amount": number (amount invested now; for RD or SIP the monthly amount), "interestRate": number (% a year, 0 if none), "tenureMonths": number (years × 12, 0 if not said), "alreadyOwned": boolean (true if bought earlier and no money is paid now), "targetAmount": number (savings goal, 0 if none)}. "Savings box" is cash kept aside at home (box, gullak, piggy bank), with no interest.',
     salary: `{"company": string ("" if not said), "netAmount": number (amount received in hand), "grossAmount": number (0 if not said), "month": string ("YYYY-MM", "" if not said; today is ${today}), "status": "credited" | "pending"}.`,
   };
   return `You read one line typed in an Indian money app (English, Hindi or Bengali, Roman or native script; amounts may use k, lakh, crore).

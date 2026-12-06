@@ -40,8 +40,12 @@ export function summariseLedger(
   const acc = new Map<string, Acc>();
 
   for (const tx of transactions) {
-    const paise = toPaise(tx.amount);
-    const type: TxType = tx.type in allTime ? tx.type : 'expense';
+    const rawPaise = toPaise(tx.amount);
+    // Money taken out of a savings box is not earned: it lowers what is set aside (Invested)
+    // instead of counting as income. The balance works out the same either way.
+    const fromBox = tx.type === 'income' && tx.category === 'Savings box';
+    const paise = fromBox ? -rawPaise : rawPaise;
+    const type: TxType = fromBox ? 'investment' : tx.type in allTime ? tx.type : 'expense';
     allTime[type] += paise;
     const key = (tx.date || '').slice(0, 7);
     let m = acc.get(key);
