@@ -1,11 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   ActivityIndicator,
   Animated,
   Easing,
   Modal,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,

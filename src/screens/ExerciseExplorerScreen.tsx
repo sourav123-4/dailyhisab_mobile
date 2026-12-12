@@ -11,7 +11,7 @@ import { TouchableOpacity } from '../components/Touchable';
 import { useFitnessApp } from '../navigation/FitnessAppContext';
 import { useAppMode } from '../navigation/AppModeContext';
 import { useAppTheme } from '../theme/appTheme';
-import { MuscleGroup, Equipment, Exercise } from '../types/fitness';
+import { MuscleGroup, Exercise } from '../types/fitness';
 import { MuscleAnatomyViewer } from '../components/MuscleAnatomyViewer';
 import { ExerciseVisualCard } from '../components/ExerciseVisualCard';
 import { ExerciseDetailModal } from './ExerciseDetailModal';

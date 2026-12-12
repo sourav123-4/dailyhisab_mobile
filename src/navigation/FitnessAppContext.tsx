@@ -1,23 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {
-  ActiveExerciseLog,
-  AIChatMessage,
-  BodyMeasurement,
-  Exercise,
-  FoodMealLog,
-  MuscleGroup,
-  UserProfile,
-  WeightEntry,
-  WorkoutSession,
-  WorkoutSet,
-  WorkoutSplitDay,
-  DayCheck,
-  Routine,
-} from '../types/fitness';
+import { ActiveExerciseLog, AIChatMessage, BodyMeasurement, FoodMealLog, MuscleGroup, UserProfile, WeightEntry, WorkoutSession, WorkoutSet, WorkoutSplitDay, DayCheck, Routine } from '../types/fitness';
 import { EXERCISES_DATABASE } from '../data/exercisesData';
 import { migrateRetiredExercises } from '../data/retiredExercises';
-import { ACTIVE_ENV } from '../config/active-env';
 import { AppThemeName } from '../theme/appTheme';
 import { CoachContext, CoachReply, generateFitnessAdviceWithGemini } from '../services/geminiAiService';
 import { localDateISO, nextStreakDays } from '../utils/date';
@@ -29,188 +14,18 @@ import { useHisabAction } from './HisabAppContext';
 import { useStableCallbacks } from '../hooks/useStableCallbacks';
 import { useAppMode } from './AppModeContext';
 import { onFitnessReminderTapped, syncFitnessReminders } from '../services/fitnessReminders';
-import { LOCAL_DATA_OWNER, scopedStorageKey, TITANFIT_STORAGE_KEYS } from '../services/dataOwner';
+import { LOCAL_DATA_OWNER } from '../services/dataOwner';
 import { readFromCloud, saveToCloud } from '../services/sync';
-import { clockTime, cmpStr } from '../utils/fastFormat';
-import { defaultTarget, estimateMinutes, orderExercises, prescriptionOf } from '../utils/routines';
+import { cmpStr } from '../utils/fastFormat';
 
-interface FitnessContextType {
-  profile: UserProfile;
-  exercises: Exercise[];
-  weeklySplit: WorkoutSplitDay[];
-  workoutHistory: WorkoutSession[];
-  weightHistory: WeightEntry[];
-  bodyMeasurements: BodyMeasurement[];
-  activeWorkout: WorkoutSession | null;
-  aiChatHistory: AIChatMessage[];
-  themeName: AppThemeName;
-  isOnline: boolean;
-  isLoading: boolean;
-  /** False while a signed-in account's cloud backup is still being checked (so onboarding waits for it). */
-  cloudChecked: boolean;
-  /** True when there is any logged history (workouts, weigh-ins, meals, measurements). */
-  hasHistory: boolean;
-  /** Set when onboarding finishes so Today opens the plan builder once. */
-  planSetupRequested: boolean;
-  isAuthenticated: boolean;
-  activeRestTimer: number | null;
-  meals: FoodMealLog[];
-  mealsToday: FoodMealLog[];
-  totalConsumedCalories: number;
-  totalConsumedProtein: number;
-  totalConsumedCarbs: number;
-  totalConsumedFats: number;
+import type { FitnessContextType } from './fitness/contextType';
+import { createRoutineActions } from './fitness/routines';
+import { DEFAULT_PROFILE, EMPTY_WEEK, SYNCED_KEYS, type SyncedKey, cloudDocId, withoutSamples, DEFAULT_WEIGHT_HISTORY, DEFAULT_MEASUREMENTS, DEFAULT_WORKOUT_HISTORY, DEFAULT_AI_MESSAGES, DEFAULT_TODAY_MEALS, LIST_KEYS, mergeById, fitForCloud, keysFor } from './fitness/helpers';
 
-  // Actions
-  setThemeName: (theme: AppThemeName) => void;
-  updateProfile: (updates: Partial<UserProfile>) => Promise<void>;
-  startWorkout: (title?: string, exerciseIds?: string[], targetMuscles?: MuscleGroup[], prescriptions?: Record<string, string>) => void;
-  addExerciseToActiveWorkout: (exerciseId: string) => void;
-  logSetToActiveWorkout: (exerciseId: string, setData: Partial<WorkoutSet>) => void;
-  deleteSetFromActiveWorkout: (exerciseId: string, setId: string) => void;
-  finishActiveWorkout: () => Promise<WorkoutSession | null>;
-  cancelActiveWorkout: () => void;
-  logWeight: (weightKg: number, notes?: string) => Promise<void>;
-  /** TitanFit records on this phone not yet in the cloud backup. */
-  pendingBackup: number;
-  /** The person's own routines (deleted ones left out), oldest first. */
-  routines: Routine[];
-  /** Daily checkpoints for routines. */
-  checkins: DayCheck[];
-  saveRoutine: (input: Omit<Routine, 'id' | 'createdAt'> & { id?: string }) => Routine;
-  deleteRoutine: (id: string) => void;
-  startRoutine: (id: string) => void;
-  toggleRoutineCheck: (routineId: string, exerciseId: string) => void;
-  markRoutineDone: (routineId: string) => Promise<WorkoutSession | null>;
-  undoRoutineDone: (routineId: string) => Promise<void>;
-  /** Tries to back up waiting records now. */
-  backUpFitnessNow: () => void;
-  updateWeight: (id: string, weightKg: number, notes?: string) => Promise<void>;
-  deleteWeight: (id: string) => Promise<void>;
-  logMeasurement: (data: Omit<BodyMeasurement, 'id' | 'date'>) => Promise<void>;
-  /** Adds water to today, or to `date` (YYYY-MM-DD) for an earlier day. A negative amount removes. */
-  logWater: (amountMl: number, date?: string) => Promise<void>;
-  logMeal: (meal: Omit<FoodMealLog, 'id' | 'date'> & { date?: string }) => Promise<void>;
-  /** Logs copies of earlier meals on `date` (YYYY-MM-DD) in one go. */
-  copyMealsTo: (source: FoodMealLog[], date: string) => Promise<void>;
-  updateMeal: (mealId: string, changes: Partial<Omit<FoodMealLog, 'id'>>) => Promise<void>;
-  deleteMeal: (mealId: string) => Promise<void>;
-  updateSplitDay: (dayIndex: number, updatedDay: Partial<WorkoutSplitDay>) => Promise<void>;
-  replaceWeeklySplit: (split: WorkoutSplitDay[]) => Promise<void>;
-  /** Asks the coach. With `retry`, re-asks the last question in place of a failed answer. */
-  sendAICoachQuery: (prompt: string, options?: { retry?: boolean }) => Promise<CoachReply>;
-  /** Starts a fresh coach conversation. */
-  clearAIChat: () => Promise<void>;
-  triggerRestTimer: (seconds?: number) => void;
-  clearRestTimer: () => void;
-  claimDailyStreak: () => Promise<number>;
-  loginGuest: () => Promise<void>;
-  logout: () => Promise<void>;
-  /** Erases every TitanFit record for this account (phone and cloud backup) and returns to onboarding. */
-  resetFitnessData: () => Promise<void>;
-  setPlanSetupRequested: (requested: boolean) => void;
-}
+export { EMPTY_WEEK } from './fitness/helpers';
 
-// A new account starts blank: the person enters their own details in onboarding.
-const DEFAULT_PROFILE: UserProfile = {
-  id: 'user_local_default',
-  name: '',
-  email: '',
-  gender: 'male',
-  age: 0,
-  heightCm: 0,
-  startWeightKg: 0,
-  currentWeightKg: 0,
-  targetWeightKg: 0,
-  fitnessGoal: 'maintenance',
-  activityLevel: 'moderately_active',
-  experience: 'beginner',
-  unit: 'kg',
-  targetCalories: 0,
-  targetProteinGrams: 0,
-  targetCarbsGrams: 0,
-  targetFatsGrams: 0,
-  dailyWaterTargetMl: 0,
-  todayWaterMl: 0,
-  waterLogDate: localDateISO(),
-  streakDays: 0,
-  restTimerSeconds: 90,
-  onboarded: false,
-};
-
-const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-// No preset workouts: the week stays empty until the person builds a plan.
-export const EMPTY_WEEK: WorkoutSplitDay[] = DAY_NAMES.map((dayName, dayIndex) => ({
-  dayIndex,
-  dayName,
-  splitTitle: 'No plan yet',
-  targetMuscles: [],
-  isRestDay: false,
-  exerciseIds: [],
-}));
-
-/** Records backed up to the signed-in account, so signing in again (on any phone) restores them. */
-const SYNCED_KEYS = ['PROFILE', 'SPLIT', 'WORKOUTS', 'WEIGHTS', 'MEASUREMENTS', 'MEALS', 'ROUTINES', 'CHECKINS'] as const;
-type SyncedKey = (typeof SYNCED_KEYS)[number];
-const cloudDocId = (name: SyncedKey) => `titanfit_${name.toLowerCase()}`;
-
-// New users start with no history: earlier builds seeded sample records with these ids,
-// which are stripped from saved data on load. Real entries use timestamped ids.
-const SAMPLE_RECORD_IDS = new Set(['w1', 'w2', 'w3', 'w4', 'w5', 'm1', 'sess_1', 'meal_def_1', 'meal_def_2']);
-const withoutSamples = <T extends { id: string }>(items: T[]) => items.filter(item => !SAMPLE_RECORD_IDS.has(item.id));
-
-const DEFAULT_WEIGHT_HISTORY: WeightEntry[] = [];
-
-const DEFAULT_MEASUREMENTS: BodyMeasurement[] = [];
-
-const DEFAULT_WORKOUT_HISTORY: WorkoutSession[] = [];
-
-const DEFAULT_AI_MESSAGES: AIChatMessage[] = [
-  {
-    id: 'msg_welcome',
-    sender: 'assistant',
-    text: "Welcome to TitanFit AI! I am your 24/7 sports science coach. Ask me anything about workout splits, exercise form, calorie surplus for weight gain, or fat loss cutting strategies.",
-    timestamp: new Date().toISOString(),
-  },
-];
-
-const DEFAULT_TODAY_MEALS: FoodMealLog[] = [];
-
-
-const LIST_KEYS: SyncedKey[] = ['WORKOUTS', 'WEIGHTS', 'MEASUREMENTS', 'MEALS', 'ROUTINES', 'CHECKINS'];
-
-/** Combines two copies of a history list by id (the newer copy wins a clash), in the app's usual order. */
-function mergeById<T extends { id: string; date?: string }>(older: T[], newer: T[], ascending: boolean): T[] {
-  const byId = new Map<string, T>();
-  [...older, ...newer].forEach(item => item?.id && byId.set(item.id, item));
-  const sortKey = (item: T) => `${item.date || ''}|${item.id}`;
-  const sorted = [...byId.values()].sort((a, b) => cmpStr(sortKey(a), sortKey(b)));
-  return ascending ? sorted : sorted.reverse();
-}
-
-// A Firestore document holds at most 1 MB. Years of history could pass that, so the backup keeps
-// the most recent entries; the phone always keeps everything.
-const CLOUD_JSON_LIMIT = 700_000;
-function fitForCloud(name: SyncedKey, json: string): string {
-  if (json.length <= CLOUD_JSON_LIMIT || !LIST_KEYS.includes(name)) return json;
-  let list: unknown[] = JSON.parse(json);
-  while (list.length > 1 && JSON.stringify(list).length > CLOUD_JSON_LIMIT) {
-    const keep = Math.ceil(list.length * 0.8);
-    // Weigh-ins are stored oldest first; every other list is newest first.
-    list = name === 'WEIGHTS' ? list.slice(list.length - keep) : list.slice(0, keep);
-  }
-  return JSON.stringify(list);
-}
-
+export type { FitnessContextType } from './fitness/contextType';
 const FitnessContext = createContext<FitnessContextType | undefined>(undefined);
-
-
-type StorageKeys = { [K in keyof typeof TITANFIT_STORAGE_KEYS]: string };
-
-const keysFor = (owner: string | null) =>
-  Object.fromEntries(
-    Object.entries(TITANFIT_STORAGE_KEYS).map(([name, key]) => [name, scopedStorageKey(key, owner ?? 'signed-out')])
-  ) as StorageKeys;
 
 /**
  * `owner` is the account whose fitness data is shown (see dataOwner.ts); `ready` turns true once
@@ -824,114 +639,7 @@ export const FitnessAppProvider = React.memo(function FitnessAppProvider({
     return nextStreak;
   };
 
-  // ---- Routines and daily checkpoints ------------------------------------------------------
-  /** Saves a new routine or changes one; exercises are put in training order. */
-  const saveRoutine = (input: Omit<Routine, 'id' | 'createdAt'> & { id?: string }): Routine => {
-    const ids = orderExercises([...new Set(input.exerciseIds)], EXERCISES_DATABASE);
-    const targets = Object.fromEntries(
-      ids.map(id => [id, input.targets[id] || defaultTarget(EXERCISES_DATABASE.find(e => e.id === id))]),
-    );
-    const existing = input.id ? routines.find(r => r.id === input.id) : undefined;
-    const saved: Routine = {
-      id: existing?.id || `routine_${Date.now()}`,
-      createdAt: existing?.createdAt || localDateISO(),
-      name: input.name.trim() || 'My routine',
-      exerciseIds: ids,
-      targets,
-      days: [...new Set(input.days)].sort((a, b) => a - b),
-    };
-    const next = existing ? routines.map(r => (r.id === saved.id ? saved : r)) : [...routines, saved];
-    setRoutines(next);
-    persist('ROUTINES', next);
-    return saved;
-  };
-
-  const deleteRoutine = (id: string) => {
-    const next = routines.map(r => (r.id === id ? { ...r, deletedAt: localDateISO() } : r));
-    setRoutines(next);
-    persist('ROUTINES', next);
-  };
-
-  /** Starts a full workout from a routine: its targets, pre-filled from the last time. */
-  const startRoutine = (id: string) => {
-    const r = routines.find(x => x.id === id && !x.deletedAt);
-    if (!r) return;
-    startWorkout(r.name, r.exerciseIds, undefined, Object.fromEntries(r.exerciseIds.map(e => [e, prescriptionOf(r.targets[e] || { sets: 3, reps: 10 })])));
-  };
-
-  const saveCheckins = (next: DayCheck[]) => {
-    const trimmed = next.slice(0, 400);
-    setCheckins(trimmed);
-    persist('CHECKINS', trimmed);
-  };
-
-  /** Ticks an exercise of a routine off (or back on) for today. */
-  const toggleRoutineCheck = (routineId: string, exerciseId: string) => {
-    const date = localDateISO();
-    const id = `${date}|${routineId}`;
-    const cur = checkins.find(c => c.id === id) || { id, date, routineId, done: [], completed: false };
-    const done = cur.done.includes(exerciseId) ? cur.done.filter(x => x !== exerciseId) : [...cur.done, exerciseId];
-    saveCheckins([{ ...cur, done }, ...checkins.filter(c => c.id !== id)]);
-  };
-
-  /**
-   * Marks today's routine done without logging every set: the ticked exercises (all of them if
-   * none are ticked) are saved as a finished workout at their targets, so the week, streak and
-   * history count it.
-   */
-  const markRoutineDone = async (routineId: string): Promise<WorkoutSession | null> => {
-    const r = routines.find(x => x.id === routineId && !x.deletedAt);
-    if (!r) return null;
-    const date = localDateISO();
-    const sessionId = `check_${date}_${routineId}`;
-    if (workoutHistory.some(w => w.id === sessionId)) return null;
-    const checkId = `${date}|${routineId}`;
-    const cur = checkins.find(c => c.id === checkId);
-    const doneIds = cur?.done.length ? r.exerciseIds.filter(e => cur.done.includes(e)) : r.exerciseIds;
-    const exercises: ActiveExerciseLog[] = doneIds.map(eid => {
-      const ex = EXERCISES_DATABASE.find(e => e.id === eid);
-      const first = firstSetFor(eid);
-      const t = r.targets[eid] || defaultTarget(ex);
-      return {
-        exerciseId: eid,
-        exerciseName: ex?.name || 'Exercise',
-        muscleGroup: ex?.muscleGroup || 'arms',
-        sets: Array.from({ length: t.sets }, (_, i) => ({ ...first, id: `${sessionId}_${eid}_${i + 1}`, setNumber: i + 1, reps: t.reps, isCompleted: true })),
-      };
-    });
-    const durationMinutes = Math.max(10, estimateMinutes(doneIds, r.targets, EXERCISES_DATABASE));
-    const bodyKg = profile.currentWeightKg || 70;
-    const session: WorkoutSession = {
-      id: sessionId,
-      title: r.name,
-      date,
-      startTime: clockTime(),
-      durationMinutes,
-      exercises,
-      totalVolumeKg: volumeOf(exercises),
-      caloriesBurned: Math.round(5 * bodyKg * (durationMinutes / 60)),
-      isCompleted: true,
-      notes: 'Marked done from the routine checklist',
-    };
-    const nextHistory = [session, ...workoutHistory];
-    setWorkoutHistory(nextHistory);
-    const updatedProfile: UserProfile = { ...profile, streakDays: nextStreakDays(profile.lastWorkoutDate, profile.streakDays, date), lastWorkoutDate: date };
-    setProfile(updatedProfile);
-    saveCheckins([{ id: checkId, date, routineId, done: doneIds, completed: true }, ...checkins.filter(c => c.id !== checkId)]);
-    await Promise.all([persist('WORKOUTS', nextHistory), persist('PROFILE', updatedProfile)]);
-    return session;
-  };
-
-  /** Takes back "done" for today's routine (removes the workout it saved). */
-  const undoRoutineDone = async (routineId: string) => {
-    const date = localDateISO();
-    const sessionId = `check_${date}_${routineId}`;
-    const nextHistory = workoutHistory.filter(w => w.id !== sessionId);
-    setWorkoutHistory(nextHistory);
-    const checkId = `${date}|${routineId}`;
-    saveCheckins(checkins.map(c => (c.id === checkId ? { ...c, completed: false } : c)));
-    await persist('WORKOUTS', nextHistory);
-  };
+  const { saveRoutine, deleteRoutine, startRoutine, toggleRoutineCheck, markRoutineDone, undoRoutineDone } = createRoutineActions({ routines, setRoutines, checkins, setCheckins, workoutHistory, setWorkoutHistory, profile, setProfile, persist, startWorkout, firstSetFor, volumeOf });
 
   const cancelActiveWorkout = () => {
     setActiveWorkout(null);

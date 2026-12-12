@@ -7,7 +7,6 @@ import {
   getAuth,
   onAuthStateChanged,
   sendPasswordResetEmail,
-  signInAnonymously,
   signInWithCredential,
   signInWithEmailAndPassword,
   signOut,
@@ -76,9 +75,9 @@ function createReactNativePersistence(storage: typeof AsyncStorage) {
 try {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const xhr = require('whatwg-fetch');
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
   // The React Native build directly: Metro resolves '@firebase/auth/internal' to the web build, whose
   // FetchProvider is a separate copy that the app's auth instance never reads.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { FetchProvider } = require('@firebase/auth/dist/rn/internal.js');
   if (xhr?.fetch && FetchProvider?.initialize) FetchProvider.initialize(xhr.fetch, xhr.Headers, xhr.Response);
 } catch (fetchErr) {
