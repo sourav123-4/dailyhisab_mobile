@@ -123,7 +123,7 @@ export const PlannerScreen = React.memo(function PlannerScreen({
   const num = (v: unknown) => Number(String(v ?? '').replace(/[^0-9.]/g, '')) || 0;
   const GOAL_FIELDS = { goalName: '', goalTarget: '', goalCurrent: '', goalMonthly: '', goalDate: '' };
   const REC_FIELDS = { recTitle: '', recAmount: '', recDay: '', recCategory: '' };
-  const CARD_FIELDS = { cardName: '', cardBank: '', cardLimit: '', cardOutstanding: '', cardDue: '' };
+  const CARD_FIELDS = { cardName: '', cardBank: '', cardLimit: '', cardOutstanding: '', cardStatement: '', cardDue: '' };
 
   const openEditGoal = (goal: SavingsGoal) => {
     setEditingGoalId(goal.id);
@@ -150,6 +150,7 @@ export const PlannerScreen = React.memo(function PlannerScreen({
       cardBank: card.bank || '',
       cardLimit: card.limit ? String(card.limit) : '',
       cardOutstanding: String(getCardDues(card.id) || ''),
+      cardStatement: card.statementDay ? String(card.statementDay) : '',
       cardDue: card.dueDay ? String(card.dueDay) : '',
     });
     setCardModalVisible(true);
@@ -232,7 +233,13 @@ export const PlannerScreen = React.memo(function PlannerScreen({
           name: form.cardName.trim(),
           bank: form.cardBank || '',
           limit: num(form.cardLimit),
-          dueDay: Math.min(31, Math.max(1, Math.round(num(form.cardDue) || c.dueDay || 20))),
+          ...(() => {
+            const statementDay = Math.min(31, Math.max(1, Math.round(num(form.cardStatement) || c.statementDay || 15)));
+            const dueDay = Math.min(31, Math.max(1, Math.round(num(form.cardDue) || c.dueDay || 5)));
+            // New bill dates: count the card's unpaid bill period again from them.
+            const moved = statementDay !== c.statementDay || dueDay !== c.dueDay;
+            return { statementDay, dueDay, ...(moved ? { billCycleSet: false } : {}) };
+          })(),
           currentOutstanding: Math.max(0, (c.currentOutstanding || 0) + entered - duesNow),
         })),
       }));
@@ -1243,12 +1250,22 @@ export const PlannerScreen = React.memo(function PlannerScreen({
                   keyboardType="numeric"
                 />
                 <Field
-                  label="Due Day of Month"
-                  value={form.cardDue || ''}
-                  onChangeText={v => setForm({ ...form, cardDue: v })}
-                  placeholder="e.g. 20"
+                  label="Bill date (day)"
+                  value={form.cardStatement || ''}
+                  onChangeText={v => setForm({ ...form, cardStatement: v })}
+                  placeholder="e.g. 15"
                   keyboardType="numeric"
                 />
+              </View>
+              <View style={styles.formRow2}>
+                <Field
+                  label="Due date (day)"
+                  value={form.cardDue || ''}
+                  onChangeText={v => setForm({ ...form, cardDue: v })}
+                  placeholder="e.g. 5"
+                  keyboardType="numeric"
+                />
+                <View style={{ flex: 1 }} />
               </View>
               <View style={{ marginTop: 10 }}>
                 <Button label={editingCardId ? 'Save Changes' : 'Save Credit Card'} icon={editingCardId ? 'check' : 'plus'} onPress={handleAddCard} />

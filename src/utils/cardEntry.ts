@@ -1,4 +1,5 @@
 import type { CreditCard, Transaction } from '../types';
+import { defaultBillDays, unpaidBillStart } from './cardDues';
 
 /**
  * Credit card spends and bill payments in a typed or spoken entry: "500 swiggy hdfc card",
@@ -85,16 +86,19 @@ export function resolveCardEntries(
     if (!hit) return tx;
     let card = (tx.linkedCreditCardId && all.find(c => c.id === tx.linkedCreditCardId)) || (hit.cardId ? all.find(c => c.id === hit.cardId) : undefined);
     if (!card && (hit.bank || all.length === 0)) {
-      const date = tx.date && tx.date < today ? tx.date : today;
+      const days = defaultBillDays(hit.bank);
+      // Spends from the start of the bill that is not due yet count, including back-dated ones.
+      const start = unpaidBillStart(days, today);
+      const date = tx.date && tx.date < start ? tx.date : start;
       card = {
         id: newId(),
         name: hit.bank ? `${hit.bank} Credit Card` : 'Credit Card',
         bank: hit.bank,
         limit: 0,
-        statementDay: 1,
-        dueDay: 20,
+        ...days,
         currentOutstanding: 0,
         duesSince: date,
+        billCycleSet: true,
       };
       all = [card, ...all];
       created.push(card);

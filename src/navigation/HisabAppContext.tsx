@@ -86,7 +86,7 @@ import { dueRecurringEntries } from '../utils/recurringAuto';
 import { budgetCrossings } from '../utils/budgetAlerts';
 import { detectInvestmentKind, holdingChangeForEntry, isBoxWithdrawal, isSavingsBox, RD_CATEGORY, SAVINGS_BOX_CATEGORY } from '../utils/investmentEntry';
 import { depositInfo } from '../utils/depositMath';
-import { cardDues, startCardTracking } from '../utils/cardDues';
+import { catchUpCardBills, cardDues, defaultBillDays, startCardTracking } from '../utils/cardDues';
 import { resolveCardEntries } from '../utils/cardEntry';
 import { detectEmiPurchase, emiPlanFor } from '../utils/emiEntry';
 import { emiSplit } from '../utils/loanMath';
@@ -2980,10 +2980,12 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
         name: form.cardName,
         bank: form.cardBank || '',
         limit,
-        statementDay: clampDay(numeric(form.cardStatement || 1)),
-        dueDay: clampDay(numeric(form.cardDue || 20)),
+        statementDay: clampDay(numeric(form.cardStatement) || defaultBillDays(`${form.cardBank} ${form.cardName}`).statementDay),
+        dueDay: clampDay(numeric(form.cardDue) || defaultBillDays(form.cardBank).dueDay),
+        // What the bank shows as due today already includes earlier spends.
         currentOutstanding: numeric(form.cardOutstanding),
         duesSince: today(),
+        billCycleSet: true,
       }, ...current.creditCards],
     }));
     setForm(current => ({ ...current, cardName: '', cardBank: '', cardLimit: '', cardOutstanding: '', cardStatement: '', cardDue: '' }));
@@ -3489,11 +3491,35 @@ Return ONLY valid JSON like: {"transactions": [{"title": "Petrol", "amount": 500
 
   // Cards saved before dues were a running balance start one today, carrying over what was due.
   useEffect(() => {
-    if (!loaded) return;
-    const next = startCardTracking(state.creditCards || [], state.transactions, todayISO);
-    if (next) patch({ creditCards: next });
+    // Wait for the cloud copy, so earlier entries are here before cards are caught up.
+    if (!loaded || waitingForCloud) return;
+    const started = startCardTracking(state.creditCards || [], state.transactions, todayISO);
+    const cards = started || state.creditCards || [];
+    // Once per card: set its bill dates and count earlier spends of the bill that is not due yet.
+    const caught = catchUpCardBills(cards, state.transactions, todayISO, uid);
+    if (!caught) {
+      if (started) patch({ creditCards: started });
+      return;
+    }
+    const changed = new Map(caught.changed.map(tx => [tx.id, tx]));
+    patch(current => ({
+      creditCards: caught.cards,
+      transactions: changed.size ? current.transactions.map(tx => changed.get(tx.id) || tx) : current.transactions,
+    }));
+    const added = Object.entries(caught.added);
+    if (added.length) {
+      const total = added.reduce((t, [, v]) => t + v, 0);
+      const names = added.map(([id]) => caught.cards.find(c => c.id === id)?.name).filter(Boolean).join(', ');
+      setTimeout(() => showToast({
+        title: 'Card bills updated',
+        message: `${money(total, state.currency)} of earlier card spends now counts in ${names} dues, not as money gone from your bank.`,
+        type: 'info',
+        duration: 5000,
+      }), 1500);
+    }
+    if (caught.ask.length) setTimeout(() => askWhichCard(caught.ask), 2500);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded, state.creditCards]);
+  }, [loaded, waitingForCloud, state.creditCards]);
 
   // FD / RD values grow with interest: once a day, set each one's value to today's value (and mark
   // it matured on its maturity date), so totals, the home screen and reports include the interest.

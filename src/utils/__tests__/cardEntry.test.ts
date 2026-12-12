@@ -54,7 +54,7 @@ describe('resolveCardEntries', () => {
   it('adds the card named by its bank and links the spend to it', () => {
     const res = resolveCardEntries([tx({ title: 'grocery in indusland credit card', amount: 352, paymentMethod: 'Credit Card' })], [], '2026-12-05', newId);
     expect(res.created).toHaveLength(1);
-    expect(res.created[0]).toMatchObject({ name: 'IndusInd Credit Card', bank: 'IndusInd', duesSince: '2026-12-05' });
+    expect(res.created[0]).toMatchObject({ name: 'IndusInd Credit Card', bank: 'IndusInd', statementDay: 15, dueDay: 5, duesSince: '2026-10-16' });
     expect(res.entries[0]).toMatchObject({ linkedCreditCardId: res.created[0].id, paymentMethod: 'Credit Card', type: 'expense' });
     expect(res.ask).toEqual([]);
   });
@@ -67,9 +67,9 @@ describe('resolveCardEntries', () => {
     expect(res.entries[0].linkedCreditCardId).toBeUndefined();
   });
 
-  it('a backdated spend starts the new card from its date', () => {
+  it('a new card counts from the start of the bill not due yet', () => {
     const res = resolveCardEntries([tx({ title: 'zepto', date: '2026-12-02', paymentMethod: 'Credit Card' })], [], '2026-12-05', newId);
-    expect(res.created[0]).toMatchObject({ name: 'Credit Card', duesSince: '2026-12-02' });
+    expect(res.created[0]).toMatchObject({ name: 'Credit Card', duesSince: '2026-10-16' });
   });
 
   it('asks when several cards fit, and leaves other entries alone', () => {

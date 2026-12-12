@@ -134,6 +134,8 @@ export type CreditCard = {
   currentOutstanding: number;
   /** Date (YYYY-MM-DD) from which the card's dues are tracked as a running balance. */
   duesSince?: string;
+  /** Bill and due days are set and earlier spends of the unpaid bill period are counted. */
+  billCycleSet?: boolean;
 };
 
 export type SavingsGoal = {
